@@ -115,12 +115,17 @@ describe("machinePlan", () => {
     if (!verdict.ok) expect(verdict.reason).toContain("holds a red line and cannot be listed");
   });
 
-  test("too many grants refuses the scope", () => {
+  test("too many grants refuses the scope, and says which directory was being walked", () => {
     const many = Array.from({ length: MAX_GRANTS + 2 }, (_, i) => `d${i}`);
     const verdict = machinePlan(
       input({ listDir: (path) => (path === "/" ? many : []), isDir: () => true, redLines: ["/d0/x"] }),
     );
     expect(verdict.ok).toBe(false);
+    // Granting one directory per child is what costs: the refusal names the directory whose children were being
+    // granted, so the owner can move the agent's repository or name that directory a red line.
+    if (!verdict.ok) {
+      expect(verdict.reason).toBe(`more than ${MAX_GRANTS} directories would be granted (/ holds ${many.length} entries)`);
+    }
   });
 });
 

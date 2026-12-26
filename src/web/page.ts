@@ -11,7 +11,8 @@ import { TOKEN_HEADER } from "./token-header.ts";
 import { FONT_CSS, FONT_STACK } from "./fonts.ts";
 import { TOKENS_CSS } from "./tokens.ts";
 import { MARKDOWN_CSS, MARKDOWN_JS } from "./markdown.ts";
-import { MASCOT_DARK_DATA_URI, MASCOT_DATA_URI, MASCOT_LIGHT_DATA_URI } from "./mascot.ts";
+import { MASCOT_MARK_URI, MASCOT_TAB_URI } from "./mascot.ts";
+import { STILL_JS } from "./still.ts";
 import { STORAGE_JS } from "./storage.ts";
 import { REPORT_LIMITS } from "../decide/report.ts";
 
@@ -26,7 +27,7 @@ ${STORAGE_JS}
 // The saved theme, on the page before it paints (spec §6): no flash of the other one.
 try{var savedTheme=webKeep.get(localStorage,"mind-theme");if(savedTheme==="light"||savedTheme==="dark")document.documentElement.setAttribute("data-theme",savedTheme)}catch(e){}
 </script>
-<link rel="icon" type="image/svg+xml" href="${MASCOT_DATA_URI}">
+<link rel="icon" type="image/svg+xml" href="${MASCOT_TAB_URI}">
 <style>
 ${FONT_CSS}
 /* D-078: a control console for one agent — the chat in front, what it may do and who answers always in view. */
@@ -51,10 +52,6 @@ code{background:hsl(var(--muted));padding:1px 6px;border-radius:6px;font-size:.8
 .rail{position:sticky;top:0;height:calc(100vh - var(--foot));overflow:auto;padding:18px 14px;border-right:1px solid hsl(var(--border));background:hsl(var(--surface));display:flex;flex-direction:column;gap:14px}
 .brand{display:flex;align-items:center;gap:10px;padding:2px 6px}
 .logo{width:44px;height:48px;flex:none}
-/* The mascot has a light and a dark artwork; the page shows the one for its theme (data-theme, else the device), as it does for the colours. */
-.logo-dark{display:none}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .logo-light{display:none}:root:not([data-theme=light]) .logo-dark{display:inline}}
-:root[data-theme=dark] .logo-light{display:none}:root[data-theme=dark] .logo-dark{display:inline}
 .brand b{font-size:1.02rem;letter-spacing:.2px}.brand .small{display:block}
 .agentcard{background:hsl(var(--card));border:1px solid hsl(var(--border));border-radius:14px;padding:12px}
 .agentcard h1{font-size:1.05rem;margin:0;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
@@ -109,8 +106,13 @@ footer{color:hsl(var(--muted-foreground));font-size:.8rem;margin-top:22px}
 
 /* home: full width — status across the top, the chat and what waits side by side, the rest beneath */
 .grid{display:grid;gap:18px;align-items:start;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);
-  grid-template-areas:"chat status" "chat wait" "chat recent" "chat sched" "chat term"}
-.a-status{grid-area:status}.a-chat{grid-area:chat}.a-wait{grid-area:wait}.a-recent{grid-area:recent}.a-sched{grid-area:sched}.a-term{grid-area:term}
+  grid-template-areas:"chat status" "chat on" "chat wait" "chat recent" "chat sched" "chat term"}
+.a-status{grid-area:status}.a-on{grid-area:on}.a-chat{grid-area:chat}.a-wait{grid-area:wait}.a-recent{grid-area:recent}.a-sched{grid-area:sched}.a-term{grid-area:term}
+/* S18.7 — the Always-on strip: what the supervisor is doing, in one line per fact. */
+.onstrip{padding:12px 18px}.onstrip .onrow{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;font-size:.86rem}
+.onstrip .onrow .hint{min-width:58px;margin:0}
+.onstrip .onacts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.onstrip .warn{color:hsl(var(--destructive))}
 .upper{text-transform:uppercase;letter-spacing:.8px;font-size:.75rem;margin:0 0 6px}
 .statusbar{display:flex;align-items:center;gap:14px 22px;flex-wrap:wrap;padding:14px 18px}
 .sb-main{flex:1 1 100%;min-width:0}.sb-level{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.sb-level .hint{margin:0}
@@ -232,7 +234,7 @@ footer{color:hsl(var(--muted-foreground));font-size:.8rem;margin-top:22px}
   #profile.set{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start}}
 @media (min-width:2400px){html{font-size:17.5px}.app{grid-template-columns:320px 1fr}}
 /* narrow desktop */
-@media (max-width:1000px){.app{grid-template-columns:220px 1fr}.grid{grid-template-columns:1fr;grid-template-areas:"status" "chat" "wait" "recent" "sched" "term"}.chatpanel{height:auto;min-height:0}.chat{max-height:60vh;min-height:260px}.waitpanel{max-height:none}.set{columns:1}}
+@media (max-width:1000px){.app{grid-template-columns:220px 1fr}.grid{grid-template-columns:1fr;grid-template-areas:"status" "on" "chat" "wait" "recent" "sched" "term"}.chatpanel{height:auto;min-height:0}.chat{max-height:60vh;min-height:260px}.waitpanel{max-height:none}.set{columns:1}}
 
 /* phone: a top bar, the chat first, and a bottom tab bar */
 @media (max-width:760px){
@@ -254,7 +256,7 @@ footer{color:hsl(var(--muted-foreground));font-size:.8rem;margin-top:22px}
   nav.tabs button[aria-selected=true]{background:none;box-shadow:none;color:hsl(var(--primary-text))}
   main{padding:14px 14px calc(96px + var(--foot))}
   section{padding:14px;border-radius:14px}
-  .grid{gap:14px;grid-template-areas:"chat" "status" "wait" "recent" "sched" "term"}
+  .grid{gap:14px;grid-template-areas:"chat" "status" "on" "wait" "recent" "sched" "term"}
   .memgrid{grid-template-columns:1fr;gap:14px}
   .mapwrap{height:clamp(260px,46vh,520px)}
   .statusbar{gap:12px}.sb-stop{width:100%;justify-content:space-between}
@@ -310,7 +312,7 @@ main:focus{outline:none}
 <a class="skip" href="#main">Skip to content</a>
 <div class="app">
   <aside class="rail">
-    <div class="brand"><img class="logo logo-light" src="${MASCOT_LIGHT_DATA_URI}" alt="" aria-hidden="true"><img class="logo logo-dark" src="${MASCOT_DARK_DATA_URI}" alt="" aria-hidden="true"><div><b>Mind</b><span class="small">agent console</span></div></div>
+    <div class="brand"><img class="logo" src="${MASCOT_MARK_URI}" alt="" aria-hidden="true"><div><b>Mind</b><span class="small">agent console</span></div></div>
     <div class="agentcard">
       <h1><span id="name">Your agent</span><span class="badge">AI</span></h1>
       <p class="sub" id="role">Loading…</p>
@@ -359,6 +361,15 @@ main:focus{outline:none}
       </div>
       <div class="sb-next"><h2 class="small upper">Next scheduled</h2><div id="nextRun" class="mono">—</div></div>
       <div class="sb-stop"><button class="danger" id="stopBtn" title="Stops every running turn and sets every category to 0">Stop everything</button><span class="hint">Safe to press any time.</span></div>
+    </section>
+
+    <section class="a-on onstrip" aria-labelledby="h-on">
+      <h2 id="h-on" class="small upper">On its own <span class="hint" id="onTick"></span></h2>
+      <div class="onrow"><span class="hint">Pause</span><span id="onPause">…</span></div>
+      <div class="onrow"><span class="hint">Tasks</span><span id="onCounts">…</span></div>
+      <div class="onrow"><span class="hint">Guard</span><span id="onGuard">…</span></div>
+      <div class="onrow"><span class="hint">Used</span><span id="onUsed">…</span></div>
+      <div class="onacts"><button id="onPauseBtn" title="The step running now finishes; nothing new starts">Pause tasks</button><button id="onResumeBtn" title="Start work again and carry on what the pause set aside">Resume all</button><span class="hint">This is not the brake: running steps finish, their tasks are set aside.</span></div>
     </section>
 
     <section class="a-chat chatpanel" aria-labelledby="h-chat">
@@ -551,6 +562,11 @@ main:focus{outline:none}
       <p class="hint">One card per bot of the roster this page was started with. Only counts, states and prices are shown: no prompt, no answer and no goal, and nothing on this tab starts a turn or sends anything to a vendor.</p>
       <div id="fleetBots" aria-live="polite"></div>
     </section>
+    <section aria-labelledby="h-fleetwait">
+      <h2 id="h-fleetwait">Waiting for your answer</h2>
+      <p class="hint">The actions the bots' browsers are holding for you, identical ones in one row. A yes releases each of them, one by one, as a yes on its agent's page would; no answer before the time shown is a no. An action that types or chooses a value is answered on its agent's page, one at a time, because the value is not shown.</p>
+      <div id="fleetWaiting" aria-live="polite"></div>
+    </section>
     <section aria-labelledby="h-fleetback">
       <h2 id="h-fleetback">Backends</h2>
       <p class="hint">Whether each can answer now, and whether it is resting. A rest by hand lasts at most a day; Wake calls a backend back at once and forgets what it had earned.</p>
@@ -595,6 +611,7 @@ main:focus{outline:none}
       <div class="field"><label class="small" for="backendSel">Backend</label><select id="backendSel"></select></div>
       <div class="field"><label class="small" for="modelIn">Model (optional)</label><input type="text" id="modelIn" placeholder="e.g. qwen3.8:27b" autocomplete="off"></div>
       <div class="row"><button class="primary" id="saveModel">Save</button><span class="small" id="modelNow"></span></div>
+      <p class="hint" id="turnScope"></p>
     </section>
 
     <section aria-labelledby="h-chatusers">
@@ -637,6 +654,7 @@ main:focus{outline:none}
 <footer class="foot" id="foot"><span><button class="footver" id="footCheck" title="Check for a newer release"><b>Mind</b> <span id="footVer">…</span></button> <span id="footNewer"></span></span><span class="right" id="footWho"></span></footer>
 <script>
 ${MARKDOWN_JS}
+${STILL_JS}
 // S12.4 — the level-2 change report's own list of what it cannot see
 // (REPORT_LIMITS in src/decide/report.ts), inlined so the page needs nothing else.
 const CHANGE_LIMITS = ${JSON.stringify([...REPORT_LIMITS])};
@@ -647,6 +665,7 @@ const CHANGE_LIMITS = ${JSON.stringify([...REPORT_LIMITS])};
   const startTab = hashParams.get("tab") || webKeep.get(sessionStorage, "mind-tab") || "home";
   if (token) { webKeep.set(sessionStorage, "mind-t", token); history.replaceState(null, "", location.pathname); }
   const $ = (id) => document.getElementById(id);
+  watchStill(document.querySelector("main"));
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
   const toast = (text) => { const t = $("toast"); t.textContent = text; t.style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = "none", 5200); };
   async function api(path, body) {
@@ -677,7 +696,7 @@ const CHANGE_LIMITS = ${JSON.stringify([...REPORT_LIMITS])};
   let waitOnScreen = [];
   function waitShown() {
     const q = $("waitFilter").value.trim().toLowerCase(), who = $("waitWho").value;
-    return waitItems.filter((p) => (!who || (who === "agent") === p.byAgent) && (!q || (p.what + " " + p.why + " " + p.impact).toLowerCase().includes(q)));
+    return waitItems.filter((p) => (!who || (who === "agent") === (p.byAgent || !!p.byPeer)) && (!q || (p.what + " " + p.why + " " + p.impact).toLowerCase().includes(q)));
   }
   function renderBulk() {
     for (const id of [...picked]) if (!waitItems.some((p) => p.id === id)) picked.delete(id);
@@ -709,16 +728,17 @@ const CHANGE_LIMITS = ${JSON.stringify([...REPORT_LIMITS])};
       c.append(el("p", "what", p.what));
       c.append(el("p", "meta", "Why: " + p.why));
       c.append(el("p", "meta", "What it affects: " + p.impact));
-      c.append(el("p", "meta", (p.byAgent ? "Suggested by the agent" : "Written by you") + " · " + p.filed));
+      if (p.task) c.append(el("p", "meta", "Queues a task: " + p.task));
+      c.append(el("p", "meta", (p.byPeer ? "Asked by " + p.byPeer + " over A2A" : p.byAgent ? "Suggested by the agent" : "Written by you") + " · " + p.filed));
       if (p.chips.length) { const chips = el("div", "chips"); for (const ch of p.chips) chips.append(el("span", "chip " + ch.tone, ch.text)); c.append(chips); }
       const note = el("input"); note.type = "text"; note.placeholder = "Add a note (optional)"; note.setAttribute("aria-label", "Note for this decision");
       const yes = el("button", "primary", "Yes, allow once");
       const no = el("button", "", "No, thanks");
       const busy = (b) => { yes.disabled = no.disabled = b; };
-      yes.onclick = async () => { busy(true); const r = await api("/api/proposals/" + p.id + "/approve", { note: note.value }); toast(r.ok ? "Allowed once. Use “Do it now” when you're ready." : (r.message || "That did not work.")); picked.delete(p.id); await refresh(true); };
-      no.onclick = async () => { busy(true); const r = await api("/api/proposals/" + p.id + "/refuse", { note: note.value }); toast(r.ok ? "Declined — it won't ask this again unless something changes." : (r.message || "That did not work.")); picked.delete(p.id); await refresh(true); };
+      decides(yes, "yes:" + p.id, async () => { busy(true); const r = await api("/api/proposals/" + p.id + "/approve", { note: note.value }); toast(r.ok ? (p.task ? (r.message || "Allowed once: the task is queued.") : "Allowed once. Use “Do it now” when you're ready.") : (r.message || "That did not work.")); picked.delete(p.id); await refresh(true); });
+      decides(no, "no:" + p.id, async () => { busy(true); const r = await api("/api/proposals/" + p.id + "/refuse", { note: note.value }); toast(r.ok ? "Declined — it won't ask this again unless something changes." : (r.message || "That did not work.")); picked.delete(p.id); await refresh(true); });
       const row = el("div", "row"); row.append(yes, no);
-      if (canTriage && !p.chips.length) { const t = el("button", "", "Check risk"); t.title = "Ask TypeSafe's Jev what kind of action this is (sends the text above)"; t.onclick = async () => { t.disabled = true; const r = await api("/api/proposals/" + p.id + "/triage", {}); toast(r.ok ? "Checked." : (r.message || "Could not check.")); await refresh(true); }; row.append(t); }
+      if (canTriage && !p.chips.length) { const t = el("button", "", "Check risk"); t.title = "Ask TypeSafe's Jev what kind of action this is (sends the text above)"; decides(t, "risk:" + p.id, async () => { t.disabled = true; const r = await api("/api/proposals/" + p.id + "/triage", {}); toast(r.ok ? "Checked." : (r.message || "Could not check.")); await refresh(true); }); row.append(t); }
       c.append(note, row); box.append(c);
     }
     if (!filtering && list.length > 3) {
@@ -741,8 +761,8 @@ const CHANGE_LIMITS = ${JSON.stringify([...REPORT_LIMITS])};
     toast((action === "approve" ? "Allowed once: " : "Declined: ") + ok + " of " + ids.length);
     await refresh(true);
   }
-  $("bulkYes").onclick = () => bulk("approve");
-  $("bulkNo").onclick = () => bulk("refuse");
+  decides($("bulkYes"), "bulk-yes", () => bulk("approve"));
+  decides($("bulkNo"), "bulk-no", () => bulk("refuse"));
   function renderApproved(items, again, legacy) {
     again = again || []; legacy = legacy || [];
     const box = $("approved"); box.replaceChildren();
@@ -754,7 +774,7 @@ const CHANGE_LIMITS = ${JSON.stringify([...REPORT_LIMITS])};
       const running = runningProposals.has(p.id);
       const go = el("button", "primary", running ? "Running…" : "Do it now");
       go.disabled = running;
-      go.onclick = () => { go.disabled = true; go.textContent = "Running…"; send(p.what, p.id); };
+      decides(go, "do:" + p.id, () => { go.disabled = true; go.textContent = "Running…"; send(p.what, p.id); });
       const row = el("div", "row"); row.append(go, el("span", "small", "Runs once. If it only suggests again, raise “write” to 2 in the terminal."));
       c.append(row); box.append(c);
     }
@@ -767,7 +787,7 @@ const CHANGE_LIMITS = ${JSON.stringify([...REPORT_LIMITS])};
       const busy = refilingProposals.has(p.id);
       const re = el("button", "primary", busy ? "Filing…" : "File it again");
       re.disabled = busy;
-      re.onclick = () => refile(p, re);
+      decides(re, "refile:" + p.id, () => refile(p, re));
       const row = el("div", "row"); row.append(re, el("span", "small", "Files it as a new suggestion that waits for your yes. Nothing runs."));
       c.append(row); box.append(c);
     }    // D-153 follow-up: a yes no turn will run — given before approvals named their action, or the record changed
@@ -780,7 +800,7 @@ const CHANGE_LIMITS = ${JSON.stringify([...REPORT_LIMITS])};
       const busy = refilingProposals.has(p.id);
       const re = el("button", "primary", busy ? "Filing…" : "File it again for a yes");
       re.disabled = busy;
-      re.onclick = () => refile(p, re);
+      decides(re, "refile:" + p.id, () => refile(p, re));
       const row = el("div", "row"); row.append(re, el("span", "small", "Files it as a new suggestion that waits for your yes. Nothing runs, and the old yes is retired."));
       c.append(row); box.append(c);
     }
@@ -800,8 +820,46 @@ const CHANGE_LIMITS = ${JSON.stringify([...REPORT_LIMITS])};
     if (!items.length) { ul.append(el("li", "empty", empty)); return; }
     for (const it of items) ul.append(line(it));
   }
+  // S18.7 — the Always-on strip. Its numbers are the same object "mind task status --json" prints (one shape, two
+  // channels), so the page and a terminal cannot disagree. Asked at most every 15 s: a page left open should not
+  // read the disk on every keystroke.
+  let onAt = 0;
+  async function renderSupervisor(force) {
+    const nowMs = Date.now();
+    if (!force && nowMs - onAt < 15000) return;
+    onAt = nowMs;
+    let v; try { v = await api("/api/state.supervisor"); } catch { return; }
+    if (!v || v.error) return;
+    const tick = $("onTick");
+    if (v.tickedAt === null) { tick.textContent = "no tick yet"; tick.className = "hint"; }
+    else if (v.silent) { tick.textContent = "supervisor silent " + v.silentMinutes + " min"; tick.className = "hint warn"; }
+    else { tick.textContent = "last tick " + v.silentMinutes + " min ago"; tick.className = "hint"; }
+    tick.title = v.tickedAt ? "last tick " + v.tickedAt : "the supervisor has not run yet";
+    const p = v.paused;
+    $("onPause").textContent = v.braked ? "the brake is on — nothing runs at all" : p ? "paused" + (p.at ? " at " + p.at : "") + (p.by ? " by " + p.by : "") : "not paused";
+    const c = v.counts;
+    $("onCounts").textContent = "running " + c.running + " · queued " + c.queued + " · parked " + c.parked + (c.interrupted ? " · interrupted " + c.interrupted : "") + (c.waitingBackend ? " · waiting for a backend " + c.waitingBackend : "");
+    $("onGuard").textContent = v.guard.ok ? "ok" : "refusing — " + v.guard.problem;
+    $("onGuard").className = v.guard.ok ? "" : "warn";
+    const u = v.used;
+    $("onUsed").textContent = u.turns + " turns · " + (u.activeMs / 60000).toFixed(1) + " min · " + u.tokens + " tokens · US$" + (u.usdMicros / 1e6).toFixed(6) + " (no daily cap)" + (u.usdUnknown ? " · " + u.usdUnknown + " step(s) had no price" : "");
+    $("onPauseBtn").hidden = !!p;
+    $("onResumeBtn").hidden = !p;
+  }
+  decides($("onPauseBtn"), "pause", async () => {
+    const r = await api("/api/tasks/pause", {});
+    toast(r && r.ok === false ? (r.error || "It was not paused.") : "Paused — the step running now finishes, and nothing new starts.");
+    await renderSupervisor(true); refresh();
+  });
+  decides($("onResumeBtn"), "resume-all", async () => {
+    const r = await api("/api/tasks/resume-all", {});
+    toast(r && r.ok === false ? (r.error || "It was not released.") : "Work starts again" + (r && r.resumed ? " — " + r.resumed + " task(s) carried on." : "."));
+    await renderSupervisor(true); refresh();
+  });
+
   async function refresh(force) {
     let s; try { s = await api("/api/state"); } catch { return; }
+    renderSupervisor();
     lastState = s; canTriage = s.canTriage;
     $("footVer").textContent = s.version ? "v" + s.version.current : "";
     const newer = s.version && s.version.latest && s.version.latest !== s.version.current && s.version.latest.localeCompare(s.version.current, undefined, { numeric: true }) > 0;
@@ -955,8 +1013,8 @@ const CHANGE_LIMITS = ${JSON.stringify([...REPORT_LIMITS])};
       runningProposals.add(proposal);
     }
     bubble("me", text); $("prompt").value = ""; $("send").disabled = true;
-    const minis = ["logo-light", "logo-dark"].map((kind) => { const mini = el("img", kind); mini.src = document.querySelector("." + kind).src; mini.alt = ""; return mini; });
-    $("sending").replaceChildren(...minis, document.createTextNode("Thinking…")); document.body.classList.add("thinking");
+    const mini = el("img"); mini.src = document.querySelector(".logo").src; mini.alt = "";
+    $("sending").replaceChildren(mini, document.createTextNode("Thinking…")); document.body.classList.add("thinking");
     try {
       // D-153: an approved action is sent as its id alone — the turn builds the prompt from the record.
       const body = proposal ? { proposal } : { prompt: text };
@@ -1100,7 +1158,7 @@ const CHANGE_LIMITS = ${JSON.stringify([...REPORT_LIMITS])};
     { name: "waiting", args: "", help: "List what waits for your yes, numbered", run: async () => {
       await refresh(true); const w = (lastState && lastState.waiting) || [], ok = (lastState && lastState.approved) || [];
       if (!w.length && !ok.length) return sys("Nothing is waiting. You're all caught up.");
-      sys((w.length ? "**Waiting for you**\\n\\n" + w.map((p, i) => (i + 1) + ". " + p.what + " — _" + p.id.slice(0, 8) + " · " + (p.byAgent ? "by the agent" : "by you") + " · " + p.filed + "_").join("\\n") + "\\n\\n/approve <number> or /decline <number>" : "") + (ok.length ? "\\n\\n**Allowed, not done yet**\\n\\n" + ok.map((p, i) => (i + 1) + ". " + p.what + " — _" + p.id.slice(0, 8) + "_").join("\\n") + "\\n\\n/do <number> runs one" : ""));
+      sys((w.length ? "**Waiting for you**\\n\\n" + w.map((p, i) => (i + 1) + ". " + p.what + " — _" + p.id.slice(0, 8) + " · " + (p.byPeer ? "asked by " + p.byPeer : p.byAgent ? "by the agent" : "by you") + " · " + p.filed + "_").join("\\n") + "\\n\\n/approve <number> or /decline <number>" : "") + (ok.length ? "\\n\\n**Allowed, not done yet**\\n\\n" + ok.map((p, i) => (i + 1) + ". " + p.what + " — _" + p.id.slice(0, 8) + "_").join("\\n") + "\\n\\n/do <number> runs one" : ""));
     } },
     { name: "approve", args: "<number|id> [note]", help: "Allow one suggestion, once", run: async (a) => {
       const [ref, ...note] = a.split(" "); const r = waitingRef(ref); if (r.error) return sys(r.error);
@@ -1356,7 +1414,10 @@ const CHANGE_LIMITS = ${JSON.stringify([...REPORT_LIMITS])};
     }
     $("wizBack").disabled = wizStep === 0;
     $("wizNext").disabled = false;
+    // D-224: "Next" only turns the page; "Save", which comes in its place, writes, so it must have stood there.
     $("wizNext").textContent = st.review ? "Save" : "Next";
+    if (st.review) decides($("wizNext"), "wiz-save", wizSave);
+    else { delete $("wizNext").dataset.decides; $("wizNext").onclick = () => { wizCollect(); wizStep++; wizRender(); }; }
   }
   async function loadProfile() {
     let p; try { p = await api("/api/profile"); } catch { return; }
@@ -1367,9 +1428,8 @@ const CHANGE_LIMITS = ${JSON.stringify([...REPORT_LIMITS])};
     wizStep = 0; wizRender();
   }
   $("wizBack").onclick = () => { wizCollect(); if (wizStep > 0) { wizStep--; wizRender(); } };
-  $("wizNext").onclick = async () => {
+  async function wizSave() {
     wizCollect();
-    if (!WIZ[wizStep].review) { wizStep++; wizRender(); return; }
     $("wizNext").disabled = true; $("wizNote").textContent = "Saving…";
     const notes = [];
     const r = await api("/api/profile", { profile: wizDraft, write: true });
@@ -1381,7 +1441,7 @@ const CHANGE_LIMITS = ${JSON.stringify([...REPORT_LIMITS])};
     }
     toast(notes.filter(Boolean).join("\\n") || "Nothing to save.");
     await refresh(); await loadProfile();
-  };
+  }
   async function loadPrivacy() {
     let p; try { p = await api("/api/privacy"); } catch { return; }
     const pill = $("capPill"); pill.textContent = p.capture.on ? "on" : "off"; pill.className = "pill " + (p.capture.on ? "act" : "stop");
@@ -1423,7 +1483,7 @@ const CHANGE_LIMITS = ${JSON.stringify([...REPORT_LIMITS])};
       const row = el("div", "row");
       const y = el("button", c.decision === "yes" ? "primary" : "", "True of the job"), n = el("button", c.decision === "no" ? "danger" : "", "Not");
       const answer = async (a) => { y.disabled = n.disabled = true; const r = await api("/api/persona/decide", { claim: c.id, answer: a }); if (!r.ok) toast(r.message || "That did not work."); else { c.decision = a; drawDrafts(); } };
-      y.onclick = () => answer("yes"); n.onclick = () => answer("no");
+      decides(y, "claim-yes:" + c.id, () => answer("yes")); decides(n, "claim-no:" + c.id, () => answer("no"));
       row.append(y, n); card.append(row); box.append(card);
     }
   }
@@ -1975,7 +2035,7 @@ const CHANGE_LIMITS = ${JSON.stringify([...REPORT_LIMITS])};
       if (f.decision) yn.append(el("span", "pill " + (f.decision === "yes" ? "act" : "stop"), f.decision));
       else for (const [label, a, cls] of [["Yes", "yes", "primary"], ["No", "no", ""]]) {
         const b = el("button", cls, label);
-        b.onclick = async () => { yn.querySelectorAll("button").forEach((x) => x.disabled = true); const out = await api("/api/distill/decide", { fact: f.id, answer: a }); if (!out.ok) toast(out.message || "That did not work."); loadFacts(); };
+        decides(b, "fact-" + a + ":" + f.id, async () => { yn.querySelectorAll("button").forEach((x) => x.disabled = true); const out = await api("/api/distill/decide", { fact: f.id, answer: a }); if (!out.ok) toast(out.message || "That did not work."); loadFacts(); });
         yn.append(b);
       }
       row.append(left, yn); list.append(row);
@@ -2047,13 +2107,13 @@ const CHANGE_LIMITS = ${JSON.stringify([...REPORT_LIMITS])};
       const seg = el("div", "seg"); seg.setAttribute("role", "group"); seg.setAttribute("aria-label", name);
       wordsFor(key).forEach((word, level) => {
         const b = el("button", "", word); b.setAttribute("aria-pressed", String(now === level));
-        b.onclick = async () => {
+        decides(b, "level:" + key + ":" + level, async () => {
           if (now === level) return;
           seg.querySelectorAll("button").forEach((x) => x.disabled = true);
           const r = await api("/api/autonomy", { category: key, level });
           toast(r.ok ? name + ": " + word.toLowerCase() + "." : (r.message || r.error || "That did not work."));
           loadSettings(); refresh();
-        };
+        });
         seg.append(b);
       });
       const right = el("div"); right.append(seg);
@@ -2067,6 +2127,10 @@ const CHANGE_LIMITS = ${JSON.stringify([...REPORT_LIMITS])};
     const pick = choice(); sel.value = pick.backend; if (sel.value !== pick.backend) sel.value = "";
     $("modelIn").value = pick.model; $("modelIn").placeholder = s.defaultTurn.model ? "default: " + s.defaultTurn.model : "e.g. qwen3.8:27b";
     showModelNow();
+    // S22.8: the scope this page was started in. Read only here: it is a flag of the web command, not a button.
+    $("turnScope").textContent = s.turnScope === "machine"
+      ? "Turns: scope machine — it may read and write outside its folder, with the red lines held by the kernel. Set by mind web --scope machine."
+      : "Turns: scope worktree — it may write only in its working folder. mind web --scope machine widens it.";
     // people & peers
     document.querySelectorAll(".subj").forEach((e) => e.textContent = subject);
     renderList("chatUsers", s.chatUsers, (u) => {
@@ -2136,7 +2200,36 @@ const CHANGE_LIMITS = ${JSON.stringify([...REPORT_LIMITS])};
     toast(r.ok ? (r.message || done) : (r.error || "That did not work."));
     loadFleet();
   }
+  const ONE_AT_A_TIME = {
+    "carries-value": "A value the agent chose goes with it and is not shown: answer each on its agent's page.",
+    credential: "A credential is never entered for you.",
+    dialog: "A page's confirm: answer it beside the action that opened it, on its agent's page.",
+  };
+  async function loadFleetWaiting() {
+    const box = $("fleetWaiting"); if (!box) return;
+    let r; try { r = await api("/api/fleet/approvals"); } catch { return; }
+    box.replaceChildren();
+    const groups = (r && r.groups) || [];
+    if (!groups.length) { box.append(el("p", "empty", "Nothing waits for an answer.")); return; }
+    for (const g of groups) {
+      const c = el("div", "card");
+      c.append(el("p", "what", g.description));
+      c.append(el("p", "meta", g.count + " waiting · from " + g.bots.join(", ") + " · the first stops waiting at " + clock(g.expiresAt) + " (no answer is a no)"));
+      if (!g.batchable) { c.append(el("p", "meta", ONE_AT_A_TIME[g.why] || "Answer each on its agent's page.")); box.append(c); continue; }
+      const row = el("div", "row");
+      const yes = el("button", "", "Approve all " + g.count);
+      // A second press confirms a yes for all of them, once the question has stood there to be read; a no needs none.
+      decides(yes, "fleet-yes:" + g.key, () => {
+        yes.textContent = "Yes, release all " + g.count;
+        decides(yes, "fleet-sure:" + g.key, () => { yes.disabled = true; fleetAct("/api/fleet/approvals", { key: g.key, verdict: "approve" }, "Approved."); });
+      });
+      const no = el("button", "", "Refuse all " + g.count);
+      decides(no, "fleet-no:" + g.key, () => { no.disabled = true; fleetAct("/api/fleet/approvals", { key: g.key, verdict: "deny" }, "Refused."); });
+      row.append(yes, no); c.append(row); box.append(c);
+    }
+  }
   async function loadFleet() {
+    loadFleetWaiting();
     let r; try { r = await api("/api/fleet"); } catch { return; }
     const bots = $("fleetBots"), backs = $("fleetBackends"); bots.replaceChildren(); backs.replaceChildren();
     if (!r.enabled) { bots.append(el("p", "empty", "This page was not started with --fleet.")); return; }
@@ -2156,7 +2249,7 @@ const CHANGE_LIMITS = ${JSON.stringify([...REPORT_LIMITS])};
       const s = b.spent;
       c.append(el("p", "meta", s.turns + " turn(s), " + s.cloudTurns + " to a vendor · " + usd(s.costUsdMicros) + (s.unpriced ? " + " + s.unpriced + " not priced" : "") + (s.lastAt ? " · last " + clock(s.lastAt) : "")));
       const stop = el("button", "", "Stop its tasks"); stop.disabled = !b.canStop; stop.title = b.canStop ? "" : "The roster gives this bot no dir.";
-      stop.onclick = () => { stop.disabled = true; fleetAct("/api/fleet/stop", { bot: b.id }, "Asked its tasks to stop."); };
+      decides(stop, "fleet-stop:" + b.id, () => { stop.disabled = true; fleetAct("/api/fleet/stop", { bot: b.id }, "Asked its tasks to stop."); });
       c.append(stop); bots.append(c);
     }
     const disp = $("fleetDispatch"); disp.replaceChildren();
@@ -2196,7 +2289,7 @@ const CHANGE_LIMITS = ${JSON.stringify([...REPORT_LIMITS])};
         c.style.borderColor = "hsl(var(--destructive))";
         c.append(el("p", "meta", t.status === "parked" ? "It was set aside (see why above). Resume carries it on; Stop ends it." : "Its runner stopped mid-way (a crash or a restart). Nothing resumes it on its own."));
         const b = el("button", "primary", "Resume");
-        b.onclick = async (e) => { e.stopPropagation(); b.disabled = true; const r = await api("/api/tasks/" + t.id + "/resume", {}); toast(r.ok ? "Resumed in the background." : (r.message || "That did not work.")); loadTasks(); };
+        decides(b, "resume:" + t.id, async () => { b.disabled = true; const r = await api("/api/tasks/" + t.id + "/resume", {}); toast(r.ok ? "Resumed in the background." : (r.message || "That did not work.")); loadTasks(); });
         c.append(b);
       }
       c.onclick = () => { taskOpen = t.id; drawTask(); };
@@ -2234,8 +2327,8 @@ const CHANGE_LIMITS = ${JSON.stringify([...REPORT_LIMITS])};
       api("/api/tasks/" + t.id + "/screen").then((r) => { if (r.image) { img.src = r.image; cap.textContent = "Its browser, " + new Date(r.at).toLocaleTimeString() + (t.status === "running" || t.status === "waiting" ? " (live — it refreshes)" : ""); } else { img.remove(); cap.textContent = "Its browser: " + (r.error || "no screenshot yet"); } }).catch(() => {});
     }
     const row = el("div", "row");
-    if (t.stoppable && t.status !== "interrupted") { const b = el("button", "danger", "Stop this task"); b.onclick = async () => { b.disabled = true; const r = await api("/api/tasks/" + t.id + "/stop", {}); toast(r.ok ? "Stopped." : (r.message || "That did not work.")); loadTasks(); }; row.append(b); }
-    if (t.resumable) { const b = el("button", "primary", "Resume"); b.onclick = async () => { b.disabled = true; const r = await api("/api/tasks/" + t.id + "/resume", {}); toast(r.ok ? "Resumed in the background." : (r.message || "That did not work.")); loadTasks(); }; row.append(b); }
+    if (t.stoppable && t.status !== "interrupted") { const b = el("button", "danger", "Stop this task"); decides(b, "stop:" + t.id, async () => { b.disabled = true; const r = await api("/api/tasks/" + t.id + "/stop", {}); toast(r.ok ? "Stopped." : (r.message || "That did not work.")); loadTasks(); }); row.append(b); }
+    if (t.resumable) { const b = el("button", "primary", "Resume"); decides(b, "resume:" + t.id, async () => { b.disabled = true; const r = await api("/api/tasks/" + t.id + "/resume", {}); toast(r.ok ? "Resumed in the background." : (r.message || "That did not work.")); loadTasks(); }); row.append(b); }
     const close = el("button", "", "Close"); close.onclick = () => { taskOpen = null; drawTask(); }; row.append(close);
     d.append(row);
   }
@@ -2265,7 +2358,7 @@ const CHANGE_LIMITS = ${JSON.stringify([...REPORT_LIMITS])};
       toast(r && r.ok ? (verdict === "approve" ? "Allowed — it happens once, now." : "Declined — the task is told.") : ((r && (r.reason || r.error)) || "That did not work."));
       refresh(true); loadTasks();
     };
-    yes.onclick = () => go("approve", {}); no.onclick = () => go("deny", {}); stop.onclick = () => go("deny", { stop: true });
+    decides(yes, "ask-yes:" + a.id, () => go("approve", {})); decides(no, "ask-no:" + a.id, () => go("deny", {})); decides(stop, "ask-stop:" + a.id, () => go("deny", { stop: true }));
     const row = el("div", "row"); row.append(yes, no, stop); c.append(row);
     return c;
   }

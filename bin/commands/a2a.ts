@@ -15,9 +15,11 @@ import { appendFile, mkdir, readFile } from "node:fs/promises";
 import { isatty } from "node:tty";
 import { join } from "node:path";
 import { agentCard } from "../../src/a2a/card.ts";
-import { messageEntry, sendToPeer } from "../../src/a2a/message.ts";
+import { messageEntry, outboundText, sendToPeer } from "../../src/a2a/message.ts";
 import { a2aDirFor, allowPhrase, findPeer, newToken, peerProblem, readPeers, writePeers } from "../../src/a2a/peers.ts";
 import { startA2A } from "../../src/a2a/server.ts";
+import { fileTaskRequest, typedTaskRequest } from "../../src/a2a/task-request.ts";
+import { ensureProposalsDir, readProposals, writeProposal } from "../../src/decide/proposals.ts";
 import { announceEgress } from "../../src/exec/egress.ts";
 import { describeFindings, judgeOf, judgeWarning, JUDGE_TIMEOUT_MS, loadLexicon, recordBlocked, resolveJudgeMode, screenOutbound } from "../../src/egress/index.ts";
 import { personalDir } from "../../src/guard/personal.ts";
@@ -35,7 +37,7 @@ const USAGE =
   "       mind a2a allow <name> --endpoint <url> --subject <id> [--send-token-file <path>]\n" +
   "       mind a2a remove <name> --subject <id>\n" +
   "       mind a2a serve <dir> --subject <id> [--port <n>] [--host <addr>]\n" +
-  "       mind a2a send <dir> --subject <id> --to <name> --text <message>\n" +
+  "       mind a2a send <dir> --subject <id> --to <name> (--text <message> | --task <goal> [--why <text>] [--budget-turns <n>] [--budget-minutes <n>] [--budget-tokens <n>] [--text <message>])\n" +
   "       mind a2a inbox --subject <id>";
 
 /** The key of the bearer scheme in the card's `securitySchemes`: a client may key on it. Nothing in the engine reads a card back. */
@@ -153,11 +155,20 @@ async function cmdServe(argv: readonly string[]): Promise<number> {
       }),
       peers: () => readPeers(a2aDir),
       deliver: async (peer, message) => {
-        // AC5: the ledger first; if it cannot be written, nothing is delivered.
-        await append(ledgerEnv(), messageEntry({ subject: s.id, direction: "in", peer: peer.name, messageId: message.messageId, text: message.text, at: new Date(), content: "full" }));
+        // AC5: the ledger first; if it cannot be written, nothing is delivered. A task request is in it too, in the
+        // words an outgoing one is recorded in (S18.10).
+        await append(ledgerEnv(), messageEntry({ subject: s.id, direction: "in", peer: peer.name, messageId: message.messageId, text: outboundText(message.text, message.request === null || "invalid" in message.request ? undefined : message.request), at: new Date(), content: "full" }));
         await mkdir(join(inbox, ".."), { recursive: true, mode: 0o700 });
-        await appendFile(inbox, `${JSON.stringify({ at: new Date().toISOString(), from: peer.name, messageId: message.messageId, text: message.text, nonText: message.nonText })}\n`, { mode: 0o600 });
+        await appendFile(inbox, `${JSON.stringify({ at: new Date().toISOString(), from: peer.name, messageId: message.messageId, text: message.text, nonText: message.nonText, ...(message.request === null ? {} : { request: message.request }) })}\n`, { mode: 0o600 });
         console.error(`mind: a message from ${peer.name} is in the inbox (${message.messageId}).`);
+        // S18.10 (D-216): a task request is filed as a proposal for a person, never run or queued here.
+        if (message.request === null) return undefined;
+        if ("invalid" in message.request) return `The task request was not filed: ${message.request.invalid}.`;
+        const store = await ensureProposalsDir(dialEnv(), s.id);
+        if (!store.ok) return "The task request was not filed: this agent's proposal store cannot be reached.";
+        const filed = await fileTaskRequest(message.request, peer.name, s.id, { read: () => readProposals(store.path), write: async (p) => void (await writeProposal(store.path, p)), newId: () => crypto.randomUUID(), now: () => new Date() });
+        if (filed.filed) console.error(`mind: ${peer.name} asked for a task; it is proposal ${filed.id}, waiting for your answer.`);
+        return filed.note;
       },
       refused: (reason) => console.error(`mind: refused ${reason}.`),
     },
@@ -183,8 +194,14 @@ async function cmdSend(argv: readonly string[]): Promise<number> {
   if (!s.ok) return s.code;
   const dir = positional[0];
   const to = options.get("to");
-  const text = options.get("text");
-  if (dir === undefined || to === undefined || text === undefined || text.trim() === "") return usageError(USAGE);
+  const text = options.get("text") ?? "";
+  const goal = options.get("task");
+  if (dir === undefined || to === undefined || (text.trim() === "" && goal === undefined)) return usageError(USAGE);
+  // S18.10 (D-216): ask the peer for a task — filed there as a proposal for its owner, never run.
+  if (goal === undefined && ["why", "budget-turns", "budget-minutes", "budget-tokens"].some((k) => options.has(k))) return usageError("--why and --budget-* go with --task");
+  const request = goal === undefined ? undefined : typedTaskRequest(goal, options.get("why"), (n) => options.get(`budget-${n}`));
+  if (typeof request === "string") return usageError(request);
+  const outgoing = outboundText(text, request);
   const loaded = await loadSoul(dir, s.id);
   if (!loaded.ok) return report(loaded.issues);
   const peer = findPeer(await readPeers(a2aDirFor(dialEnv(), s.id)), to);
@@ -197,7 +214,7 @@ async function cmdSend(argv: readonly string[]): Promise<number> {
   // the owner named a judge or a local model is configured.
   const { lexicon } = await loadLexicon(dialEnv(), s.id, loaded.soul.person.inherits_from);
   const judge = resolveJudgeMode("a2a-send", process.env);
-  const findings = await screenOutbound(text, lexicon, judge);
+  const findings = await screenOutbound(outgoing, lexicon, judge);
   if (findings.length > 0) {
     await recordBlocked(dialEnv(), s.id, { at: new Date().toISOString(), backend: `a2a:${peer.name}`, findings }).catch(() => undefined);
     console.error(`mind: not sent to ${peer.name} — kept in: ${describeFindings(findings)} (I-6).`);
@@ -216,9 +233,9 @@ async function cmdSend(argv: readonly string[]): Promise<number> {
   // with no setting that says it once.
   if (judgeOf(judge) === undefined) console.error(judgeWarning(chosenLanguage(process.env), judge.reason));
   const messageId = crypto.randomUUID();
-  await append(ledgerEnv(), messageEntry({ subject: s.id, direction: "out", peer: peer.name, messageId, text, at: new Date(), content: "full" }));
+  await append(ledgerEnv(), messageEntry({ subject: s.id, direction: "out", peer: peer.name, messageId, text: outgoing, at: new Date(), content: "full" }));
   announceEgress((line) => console.error(dim(line)), { kind: "host", id: `a2a:${peer.name}`, host: peer.endpoint });
-  const sent = await sendToPeer(peer, text, messageId);
+  const sent = await sendToPeer(peer, text, messageId, fetch, request);
   if (!sent.ok) {
     console.error(`mind: ${peer.name} did not take it: ${sent.reason}`);
     return 1;

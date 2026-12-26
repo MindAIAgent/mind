@@ -35,6 +35,30 @@ describe("extractAsks", () => {
     expect(extractAsks(text)).toEqual({ asks: [], unreadable: 5 });
   });
 
+  test("a block with a task budget asks for a task; a budget a task may not have files nothing (D-215)", () => {
+    const text = [
+      block('{"what": "sort the receipts", "why": "tax week", "impact": "receipts/", "task": {"turns": 5, "minutes": 20}}'),
+      block('{"what": "tidy invoices", "why": "w", "impact": "i", "task": {}}'),
+      block('{"what": "big", "why": "w", "impact": "i", "task": {"turns": 500}}'),
+      block('{"what": "odd", "why": "w", "impact": "i", "task": {"turns": 2, "backend": "claude"}}'),
+      block('{"what": "odd2", "why": "w", "impact": "i", "task": "soon"}'),
+      block('{"what": "odd3", "why": "w", "impact": "i", "task": {"minutes": 1.5}}'),
+      block('{"what": "with tokens", "why": "w", "impact": "i", "task": {"turns": 1, "minutes": 1, "tokens": 900}}'),
+    ].join("\n");
+    expect(extractAsks(text)).toEqual({
+      asks: [
+        { what: "sort the receipts", why: "tax week", impact: "receipts/", task: { turns: 5, minutes: 20, tokens: null } },
+        { what: "tidy invoices", why: "w", impact: "i", task: { turns: 12, minutes: 30, tokens: null } },
+        { what: "with tokens", why: "w", impact: "i", task: { turns: 1, minutes: 1, tokens: 900 } },
+      ],
+      unreadable: 4,
+    });
+    // Filed as the turn files it, the ask is a task proposal with that budget bound into its action.
+    const [ask] = extractAsks(text).asks;
+    const filed = describeProposal({ id: "p9", subject: subjectId("example"), at: new Date("2026-12-25T00:00:00Z"), ...ask!, filedBy: "agent", fromTurn: "t-9" });
+    expect(filed.action).toEqual({ kind: "task", goal: "sort the receipts", turns: 5, minutes: 20, tokens: null });
+  });
+
   test("no block is nothing", () => {
     expect(extractAsks("all good, nothing to do")).toEqual({ asks: [], unreadable: 0 });
   });

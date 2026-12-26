@@ -1070,6 +1070,14 @@ export const NORMALISERS: readonly Normaliser[] = [
       /("duration(?:Ms|_ms)"\s*:\s*)\d+|\b\d+(?:\.\d+)?\s?ms\b|(?<=^(?:[ ]*\|[ ]*)?<instant>[ ]+\S+[ ]+\S+[ ]+\S+[ ]+)\d+[ ]+/gm,
     replace: (match, field) => (field === undefined ? (match.endsWith(" ") ? "<ms> " : "<ms>") : `${field}<ms>`),
   },
+  // How long a vendor turn took, in seconds — `answered by claude · identity arrived as system · 0.5s`. Two runs of
+  // one revision cannot be expected to agree on it, and the comparison is about words, exits and files. It is applied
+  // to the recorded stdout and stderr ({@link steadyLine}), where the turn command prints it.
+  {
+    name: "seconds",
+    pattern: /\b\d+(?:\.\d+)?s\b/g,
+    replace: () => "<seconds>",
+  },
   // The random tail `mkdtemp` adds to a prefix.
   {
     name: "mkdtemp",
@@ -1095,6 +1103,15 @@ export function normalise(text: string): { readonly text: string; readonly count
     counts.set(name, hits);
   }
   return { text: out, counts };
+}
+
+/**
+ * The one normaliser a recorded output line needs: how long something took, in seconds. Stdout and stderr are
+ * recorded as printed — a command's own words, compared side for side — except for wall-clock amounts, which two
+ * runs of one revision cannot agree on. Masking only that keeps the comparison about what the commands said.
+ */
+export function steadyLine(text: string): string {
+  return text.replace(/\b\d+(?:\.\d+)?s\b/g, "<seconds>");
 }
 
 // ---------------------------------------------------------------------------
@@ -1232,6 +1249,12 @@ export const SCENARIOS: readonly Scenario[] = [
       { argv: ["key"] },
       { argv: ["usage"] },
       { argv: ["usage", "wat"] },
+      // S20.4's (D-205), as usage errors only: a real `comment draft` needs a key, which `key` makes at random.
+      { argv: ["comment"] },
+      { argv: ["comment", "wat"] },
+      // S20.3's (D-209), as usage errors only: a real `post draft` needs a key, which `key` makes at random.
+      { argv: ["post"] },
+      { argv: ["post", "wat"] },
       // E17's (D-151), as usage errors only: a real `up` starts a container, and `status` asks docker.
       { argv: ["browser"] },
       { argv: ["browser", "wat"] },
@@ -1311,8 +1334,17 @@ export const SCENARIOS: readonly Scenario[] = [
     ],
   },
   {
-    id: "08-soul-apply-and-worn",
-    // With the stubs on PATH so `apply` really writes: a run where every target
+    id: "07b-workdir",
+    // A folder may be worked in or not, and when it may not the answer is the engine's own sentence (D-163). Read
+    // only: nothing is written, so the steps are safe against a shared home.
+    steps: [
+      { argv: ["workdir"] },
+      { argv: ["workdir", "check"] },
+      { argv: ["workdir", "check", ".", "--json"] },
+    ],
+  },
+  {
+    id: "08-soul-apply-and-worn",    // With the stubs on PATH so `apply` really writes: a run where every target
     // is skipped for being off PATH never reaches the block writer, the backup,
     // or anything `worn` and `erase` then have to find.
     steps: [
@@ -1834,9 +1866,9 @@ async function runScenario(scenario: Scenario): Promise<string> {
     if (step.path === "vendors") lines.push("path: stub claude and codex on PATH");
     lines.push(`exit: ${result.code}`);
     lines.push("stdout:");
-    for (const line of stdout.split("\n")) lines.push(`  | ${line}`);
+    for (const line of stdout.split("\n")) lines.push(`  | ${steadyLine(line)}`);
     lines.push("stderr:");
-    for (const line of stderr.split("\n")) lines.push(`  | ${line}`);
+    for (const line of stderr.split("\n")) lines.push(`  | ${steadyLine(line)}`);
   }
 
   lines.push("");

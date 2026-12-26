@@ -46,6 +46,7 @@ import { spawnGuarded } from "../spawn.ts";
 import { browserWiring, withBrowserArgs, writeBrowserWiring } from "../browser/mcp-config.ts";
 import { tokenCount, UNREPORTED_USAGE, USAGE_FIELDS, type TurnModel, type Usage, type UsageField } from "../types.ts";
 import { installDeleteTripwire } from "./delete-tripwire.ts";
+import { fixedPlaces } from "./workdir.ts";
 
 /** Wall-clock ceiling for one turn when the caller names none. */
 const DEFAULT_TIMEOUT_MS = 120_000;
@@ -666,7 +667,12 @@ export class CliExec implements ExecBackend {
       try {
         const entry = Bun.main.endsWith(".ts") && isAbsolute(Bun.main) && existsSync(Bun.main)
           ? [process.execPath, "run", Bun.main] : [process.execPath];
-        tripwire = await installDeleteTripwire(request.machine, childEnv["PATH"] ?? "/usr/bin:/bin", entry, tmpdir());
+        tripwire = await installDeleteTripwire(
+          { ...request.machine, protected: fixedPlaces(request.machine.home, process.env).map((place) => place.path) },
+          childEnv["PATH"] ?? "/usr/bin:/bin",
+          entry,
+          tmpdir(),
+        );
         childEnv["PATH"] = `${tripwire}:${childEnv["PATH"] ?? "/usr/bin:/bin"}`;
         fence = { ...fence, readable: [...(fence.readable ?? []), tripwire] };
       } catch (cause) {

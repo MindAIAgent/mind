@@ -52,6 +52,12 @@ export const COSIGN_IDENTITY_ENV = "MIND_COSIGN_IDENTITY";
  */
 export const DEFAULT_COSIGN_IDENTITY = String.raw`^https://github.com/(bemindlabs|MindAIAgent)/mind(-dev)?/\.github/workflows/release\.yml@refs/tags/v.*$`;
 
+/**
+ * The workflow whose signature is trusted: the mirror's and the development repository's release workflow, under the owner
+ * the repositories have today **and the one they had before the move to MindAIAgent** — a release published from `bemindlabs`
+ * must keep verifying after the move (the old path redirects, and no workflow can run at it any more).
+ */
+
 /** Who issued the certificate: GitHub's OIDC provider for Actions. The same in `install.sh`. */
 export const COSIGN_ISSUER = "https://token.actions.githubusercontent.com";
 

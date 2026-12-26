@@ -4,6 +4,8 @@
  */
 
 import { handoffLines, type Handoff } from "./gate.ts";
+import { DEFAULT_DEADLINE_HOURS } from "./budget.ts";
+import { formatUsd } from "../pricing/cost.ts";
 import { resumable, shownStatus, type ShownStatus, type TaskRecord, type TaskStep } from "./store.ts";
 
 export interface TaskSummary {
@@ -18,6 +20,8 @@ export interface TaskSummary {
   readonly allow: readonly string[];
   readonly budget: TaskRecord["budget"];
   readonly used: TaskRecord["used"];
+  /** S18.5: how long the task may live at all — hours from `createdAt`, parked time counted; absent is the default (24). */
+  readonly deadlineHours?: number;
   readonly plan: readonly string[] | null;
   readonly steps: readonly TaskStep[];
   readonly result: string | null;
@@ -44,6 +48,7 @@ export function summarise(record: TaskRecord, stat?: (pid: number) => { readonly
     allow: record.allow,
     budget: record.budget,
     used: record.used,
+    ...(record.deadlineHours === undefined ? {} : { deadlineHours: record.deadlineHours }),
     plan: record.plan,
     steps: record.steps,
     result: record.result,
@@ -57,7 +62,9 @@ export function summarise(record: TaskRecord, stat?: (pid: number) => { readonly
 /** One line for `task list`. */
 export function listLine(summary: TaskSummary): string {
   const goal = summary.goal.replace(/\s+/g, " ");
-  return `${summary.id}  ${summary.status.padEnd(15)}  ${summary.used.turns}/${summary.budget.turns} turns  ${goal.length > 70 ? `${goal.slice(0, 69)}…` : goal}`;
+  const cap = summary.budget.usdMicros ?? null;
+  const money = cap === null ? "" : `  ${formatUsd(summary.used.usdMicros ?? 0)}/${formatUsd(cap)}`;
+  return `${summary.id}  ${summary.status.padEnd(15)}  ${summary.used.turns}/${summary.budget.turns} turns${money}  ${goal.length > 70 ? `${goal.slice(0, 69)}…` : goal}`;
 }
 
 /** The lines of `task show`, without colour. */
@@ -70,6 +77,15 @@ export function showLines(summary: TaskSummary): string[] {
     `  created ${summary.createdAt} · backend ${summary.backend ?? "the usual chain"} · browser ${summary.operate === 0 ? "none" : `operate ${summary.operate} on ${summary.allow.join(", ")}`}`,
     `  used: ${used.turns}/${summary.budget.turns} turns · ${minutes}/${summary.budget.minutes} min · ${used.tokens}${summary.budget.tokens === null ? "" : `/${summary.budget.tokens}`} tokens${used.tokensUnknown > 0 ? ` (at least: ${used.tokensUnknown} step(s) reported none)` : ""}`,
   ];
+  // S18.5: what it has been charged, against its limit if it has one, and how many steps had no price — a sum with
+  // an unknown step in it is a floor, and says so rather than reading as the whole bill.
+  const cap = summary.budget.usdMicros ?? null;
+  const spent = used.usdMicros ?? 0;
+  const unpriced = used.usdUnknown ?? 0;
+  if (cap !== null || spent > 0 || unpriced > 0) {
+    lines.push(`  money: ${formatUsd(spent)}${cap === null ? " (no limit)" : ` of ${formatUsd(cap)}`}${unpriced === 0 ? "" : ` · ${unpriced} step(s) had no price, so this is a floor`}`);
+  }
+  lines.push(`  deadline: ${summary.deadlineHours ?? DEFAULT_DEADLINE_HOURS} hour(s) from ${summary.createdAt} (the time it sat parked counts)`);
   if (summary.plan !== null) {
     lines.push("  plan:");
     if (summary.plan.length === 0) lines.push("    (none could be read)");

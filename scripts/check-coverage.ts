@@ -319,7 +319,7 @@ export const SPAWN_ONLY = new Map<string, HeldAtSize>([
   // 145 since E17 (D-151): one `case` label and one import, for `browser`.
   // 148 since D-154: the `task` case.
   // 149 since S21.5: the `soul tune` command is imported here and handed to `cmdSoul`, because one command may not import another.
-  ["bin/mind.ts", { lines: 163, why: "entry point — dispatch and process.exit" }],
+  ["bin/mind.ts", { lines: 172, why: "entry point — dispatch and process.exit" }],
   // One `export const USAGE = \`…\`` around 240 lines of help text. A test could
   // import it and the floor would read 100% off a single declaration while the
   // text said anything at all; the size is the only honest number here.
@@ -374,7 +374,10 @@ export const SPAWN_ONLY = new Map<string, HeldAtSize>([
   // 941 since S21.5: `soul tune`, `tune adopt`, `tune undo` and `eval --base-run`.
   // 956 since S21.7: `soul tune --selftest` and `soul tune proof`.
   // 972 since S21.6: `soul tune lessons` (list, accept, reject) and the reflection in `soul tune`.
-  ["bin/usage.ts", { lines: 1076, why: "help text — one declaration, 1007 lines of prose" }],
+  // 1167 since S18.5: `--budget-usd` and `--deadline-hours` on `task new`, and the money line in `task show`.
+  // 1184 since S18.6: `task pause` and `task resume-all`.
+  // 1195 since S18.7: `task status`, and the Always-on strip it feeds.
+  ["bin/usage.ts", { lines: 1211, why: "help text — one declaration, 1106 lines of prose" }],
   // The commands. Each is `cmdX(rest)` returning an exit code, and each reads
   // `process.env`, `homedir()` or `cwd` on its way. Calling them in-process
   // would mean swapping `HOME` inside the test runner; the tests spawn instead.
@@ -387,6 +390,7 @@ export const SPAWN_ONLY = new Map<string, HeldAtSize>([
   ["bin/commands/autonomy.ts", { lines: 329, why: "command — run by spawning the CLI" }],
   // 65 since D-192: the same lines, under "The kernel fence around cloud turns".
   ["bin/commands/backends.ts", { lines: 65, why: "command — run by spawning the CLI (test/cli/backends.test.ts runs it end to end)" }],
+  ["bin/commands/workdir.ts", { lines: 26, why: "command — run by spawning the CLI (test/cli/workdir.test.ts runs it end to end)" }],
   // 113 since D-163 (Q4-D2): a line saying which backends are capped and the unit hints (src/exec/cap.ts and workdir.ts, on the floor, build them).
   // 117 since D-181: the line saying where the egress judge stands (src/egress/judge-mode.ts, on the floor, builds it).
   ["bin/commands/doctor.ts", { lines: 119, why: "command — run by spawning the CLI (the LiteLLM key and own addresses it reads: readLiteLLMKey, checkLocalAction)" }],
@@ -416,7 +420,7 @@ export const SPAWN_ONLY = new Map<string, HeldAtSize>([
   // read, never made; a key it may not use is said on stderr and the card says there is none.
   // 233 since D-181: the judge is resolved for the send (the filter's and the judge's findings through one call), the
   // warning when none ran, and a hint when a judge that was asked gave no answer.
-  ["bin/commands/a2a.ts", { lines: 231, why: "command — serve listens until Ctrl-C; its parts are tested in src/a2a" }],
+  ["bin/commands/a2a.ts", { lines: 245, why: "command — serve listens until Ctrl-C; its parts are tested in src/a2a (task requests, S18.10: src/a2a/task-request.ts, and test/cli/a2a-task-request.test.ts runs serve and send --task)" }],
   ["bin/commands/basis.ts", { lines: 106, why: "command — asks a person at a terminal; its parts are tested in src/consent/basis, and test/cli/basis.test.ts runs it" }],
   // S15.8. The key, the signing and the report are `src/identity/` (dir, key, sign, report), on the floor and
   // tested there; what is here is parsing and printing, run by `test/cli/key.test.ts` in a temporary home.
@@ -432,6 +436,13 @@ export const SPAWN_ONLY = new Map<string, HeldAtSize>([
   // 323 since S15.4 step one (D-141): report's --market/--listing/--job and verify's pins, a stray option
   // refused by name in both, and the binding printed and said to be checked or not.
   ["bin/commands/usage.ts", { lines: 330, why: "command — run by spawning the CLI; its parts are tested in src/identity and src/pricing, and test/cli/key.test.ts runs report, verify and prices" }],
+  // S20.4 (D-205). The draft, its words' rules and the check are `src/identity/comment-draft.ts`, the post is
+  // `src/identity/comment-send.ts`, both on the floor and tested there; what is here is the options, the screen the
+  // words go through, the printing and the exit codes, run by `test/cli/comment.test.ts` in a temporary home.
+  ["bin/commands/comment.ts", { lines: 174, why: "command — run by spawning the CLI; its parts are tested in src/identity, and test/cli/comment.test.ts runs draft, the screen and --send" }],
+  // S20.3 (D-209): the signed draft of a post, the same shape as `comment draft`; its parts are tested in
+  // src/identity (test/identity/post-draft.test.ts), and test/guard/no-push.test.ts runs `post draft` under the watched git.
+  ["bin/commands/post.ts", { lines: 172, why: "command — run by spawning the CLI; its payload and sender are tested in src/identity, and test/guard/no-push.test.ts runs draft" }],
   // 153 since S21.1 (D-189): `--repeat`, the run record (`--no-record`, `--keep-answers`) and `eval runs`;
   // the rates, the record, the soul version and the printed lines are `src/soul/eval-runs.ts`.
   // 195 since S21.2: `--split`, and `eval split` proposing a held-out set (`--write` to put it in evals.md);
@@ -468,7 +479,7 @@ export const SPAWN_ONLY = new Map<string, HeldAtSize>([
   // 453 with main's #28 and #29 (the printed link moved to src/web/banner.ts; approvalLists) and the tasks.
   // 461 since EXEC-02: the call that makes this process not dumpable, and the line it prints when it could not
   // (src/exec/fence.ts engineNotDumpable and notDumpableNote, on the floor; test/exec/dumpable.test.ts).
-  ["bin/commands/web.ts", { lines: 516, why: "command — serves until Ctrl-C; its parts are tested in src/web (the --qr print: src/web/qr.ts; the printed link, D-162: src/web/banner.ts and test/cli/web.test.ts; the key change: startWeb + replaceKey; the push wiring and 30 s watch, per page key: src/web/push.ts, checked live against a loopback relay 2026-09-27; tasks and their held actions: src/task/screen.ts and src/task/answer.ts)" }],
+  ["bin/commands/web.ts", { lines: 544, why: "command — serves until Ctrl-C; its parts are tested in src/web (the --qr print: src/web/qr.ts; the printed link, D-162: src/web/banner.ts and test/cli/web.test.ts; the key change: startWeb + replaceKey; the push wiring and 30 s watch, per page key: src/web/push.ts, checked live against a loopback relay 2026-09-27; tasks and their held actions: src/task/screen.ts and src/task/answer.ts; the fleet's batches of held actions, S22.11 AC3: src/fleet/approvals.ts)" }],
   // 911 since D-152: `memory ask` (routing, egress, ledger, a read-only chain) — run by test/cli/memory-ask.test.ts;
   // its words and arithmetic are src/memory/ask.ts, on the floor.
   // 923 since the PR #14 review: no-tools backends only, relevance before the split; an ignored stop is ended by
@@ -490,7 +501,7 @@ export const SPAWN_ONLY = new Map<string, HeldAtSize>([
   // 491 since the D-153 follow-up and the PR #29 review: `--refile` also takes an approval no turn will run, says
   // which in its `changed` and its exit message, and asks the store's one twin rule (`askedAgain`) instead of
   // `blockingProposal`, naming the twin when its what was asked again already.
-  ["bin/commands/proposal.ts", { lines: 495, why: "command — run by spawning the CLI" }],
+  ["bin/commands/proposal.ts", { lines: 514, why: "command — run by spawning the CLI; a task proposal queued on its yes (S18.11): src/task/from-proposal.ts, and test/cli/task-proposal.test.ts runs it" }],
   ["bin/commands/rebuild.ts", { lines: 38, why: "command — run by spawning the CLI" }],
   // 570 since S15.8: `soul card` reads the agent's key — never makes one — and prints its public half.
   // 572 since D-142: `soul verify --model` is routed per backend the way `turn` routes it.
@@ -551,7 +562,8 @@ export const SPAWN_ONLY = new Map<string, HeldAtSize>([
   // src/exec/cap.ts and src/exec/workdir.ts, on the floor; what is here is calling them.
   // 781 since D-181 and EXEC-02: the two lines at the top of the command, and the judge is resolved for the chain (named, automatic or absent) and its layer handed to each member.
   // 786 since D-192: an unfenced cloud turn's notice and a login not written back are kept in `notes`.
-  ["bin/commands/turn.ts", { lines: 837, why: "command — run by spawning the CLI" }],
+  // 850 since S18.5: the turn is told its own charge as its line is written, and `--json` says it (AO-6).
+  ["bin/commands/turn.ts", { lines: 850, why: "command — run by spawning the CLI; it refuses a task approval (S18.11): test/cli/task-proposal.test.ts" }],
   // D-154. The store, the loop, the budget, the stop, the views are src/task/, on the floor; what is here is parsing,
   // printing and wiring the runner to this machine — run by test/cli/task.test.ts against a stub model.
   // 375 since D-156: `approve` and `deny` (src/task/approvals.ts, on the floor), the runner's watch and the
@@ -570,7 +582,10 @@ export const SPAWN_ONLY = new Map<string, HeldAtSize>([
   // 462 since the review of PR #31: the SIGTERM decision is `termHandler` (src/task/term.ts, on the floor, both
   // branches tested) and only wired here; "already running" for a second start; the short-command deadline is
   // `runShort` (src/task/unit.ts). Run for real by test/e2e/always-on.e2e.ts (cases 3 and 6).
-  ["bin/commands/task.ts", { lines: 633, why: "command — run by spawning the CLI; its parts are tested in src/task, and test/cli/task.test.ts runs it" }],
+  // 781 since S18.5: `--budget-usd` and `--deadline-hours` are parsed and recorded (AO-5).
+  // 857 since S18.6: `pause` and `resume-all`, and the four refusals that stop work while paused (D-219).
+  // 874 since S18.7: `status`, and the guard facts now read through `src/task/status.ts`.
+  ["bin/commands/task.ts", { lines: 874, why: "command — run by spawning the CLI; its parts are tested in src/task, and test/cli/task.test.ts runs it (task new --proposal: test/cli/task-proposal.test.ts)" }],
   ["bin/commands/fleet.ts", { lines: 98, why: "command — run by spawning the CLI; its parts are tested in src/fleet, and test/cli/fleet.test.ts runs it" }],
   ["bin/commands/grant.ts", { lines: 136, why: "command — run by spawning the CLI; its parts are tested in src/task, and test/cli/grant.test.ts runs it" }],
   ["bin/commands/review.ts", { lines: 165, why: "command — run by spawning the CLI; its parts are tested in src/review, and test/cli/review.test.ts runs it" }],
@@ -721,11 +736,11 @@ export const PROOFS = new Map<string, Proof>([
   [
     "scripts/cli-parity.ts",
     {
-      sha256: "31c7ec2b68acbfa2c0fb1e3560307c128bbb7997cdc32f4a0319ac823993eea3",
-      provedOn: "2026-10-27",
+      sha256: "8a3a03e9af66f89bce168d0c236bd16727a263c447ea180821626fc3916ed9d1",
+      provedOn: "2026-12-26",
       by: "npm run parity -- --base . --selftest",
       result:
-        "Re-proved 2026-10-28 after S22.14 added the usage-error step `dispatch` (`review`, `grant` and `fleet` before it): exit 0, all four controls passed. Before that, 2026-10-27 after S22.7 added the usage-error step `review` (`grant` and `grant wat` before it): exit 0, all four controls passed. Before that, after S22.5 added `fleet` and `fleet wat`. Earlier proof: " +
+        "Re-proved 2026-12-26 after S22.8 (#53) added the `07b-workdir` case — `workdir`, `workdir check`, and `workdir check . --json`: exit 0, all four controls passed, over 19 case(s), 219 invocation(s) per side. Before that, 2026-11-14 after S20.3 added the usage-error steps `post` and `post wat`, and the seconds normaliser (`steadyLine`) that keeps control 1 steady for a vendor turn's duration, which varied between two runs of one revision on this machine: exit 0, all four controls passed, over 18 case(s), 216 invocation(s) per side. Before that, 2026-11-10 after S20.4 added the usage-error steps `comment` and `comment wat`: exit 0, all four controls passed, over 18 case(s), 214 invocation(s) per side. Before that, 2026-10-28 after S22.14 added the usage-error step `dispatch` (`review`, `grant` and `fleet` before it): exit 0, all four controls passed. Before that, 2026-10-27 after S22.7 added the usage-error step `review` (`grant` and `grant wat` before it): exit 0, all four controls passed. Before that, after S22.5 added `fleet` and `fleet wat`. Earlier proof: " +
         "exit 0 — control 1 steady, control 2 not blind to a changed character, control 3 not " +
         "blind to an added line, and control 4 refusing a side with no engine in it, over all " +
         "18 case(s), 206 invocation(s) per side. Re-proved for the names clean (D-182): the " +

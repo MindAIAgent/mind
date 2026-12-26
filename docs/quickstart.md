@@ -41,17 +41,17 @@ autonomy stays at the default, **1: it proposes and does not do**.
 Follow [README → Install](../README.md#install): get cosign, then run `install.sh`. In short:
 
 ```bash
-curl -fsSLO https://github.com/MindAIAgent/mind/releases/download/v0.11.5-alpha/install.sh
+curl -fsSLO https://github.com/MindAIAgent/mind/releases/download/v0.11.6-alpha/install.sh
 sh install.sh
 mind --version
 ```
 
-The release is called `v0.11.5-alpha` (a pre-release; there is no tag `v0.11.5` without the suffix, and a download URL that says `v0.11.5`
+The release is called `v0.11.6-alpha` (a pre-release; there is no tag `v0.11.6` without the suffix, and a download URL that says `v0.11.6`
 answers `curl: (22) ... 404`). With no `MIND_VERSION` set, `install.sh` installs the newest release, pre-releases included,
-which is the latest; `MIND_VERSION=v0.11.5-alpha sh install.sh` pins it. It takes a few seconds and prints `checksum ok`,
+which is the latest; `MIND_VERSION=v0.11.6-alpha sh install.sh` pins it. It takes a few seconds and prints `checksum ok`,
 `signature ok (cosign, the release workflow)` and `installed …`. `mind --version` then prints `0.11.5`: the binary
 does not carry the `-alpha` suffix, and `mind update --check` says `mind 0.11.5 is the newest release (latest published:
-v0.11.5-alpha)`. If `~/.local/bin` is not on your `PATH`, `install.sh` says so; add it.
+v0.11.6-alpha)`. If `~/.local/bin` is not on your `PATH`, `install.sh` says so; add it.
 
 ## 3. A small local model
 
@@ -371,12 +371,11 @@ A refused proposal is remembered and is not proposed again without something new
 
 **What approving does and does not do.** Your yes is **good for one turn and for that action only**, and the turn
 that spends it is `mind turn <dir> --subject me --proposal <id>`. It does not make the agent able to do more than the
-rest of this page allows. On Ollama a turn can only answer. On a vendor CLI, only a turn inside Mind's kernel fence acts at 2
-or 3 ([why](../README.md#what-the-autonomy-dial-does-today)): `claude`, `codex` and `grok` where the kernel has Landlock, and
-the local CLI chain (`claude-local`, `grok-local`), which needs local action set up; `gemini`, `copilot` and `kimi` are held
-at write 1 / run 1 whatever the dial says. What a fenced turn may read and write is in
-[what a turn can read and write](fence.md). So on Ollama, as in this quickstart, "approve" records and spends your decision;
-the doing is yours.
+rest of this page allows. On Ollama a turn can only answer. On a vendor CLI in the cloud, a turn is held at write 1 /
+run 1 whatever the dial says ([why](../README.md#what-the-autonomy-dial-does-today)); only the local CLI chain
+(`claude-local`, `grok-local`) acts at 2 or 3, and that needs local action set up, which this page does not. What that
+chain may read and write is in [what a turn can read and write](fence.md). So in
+this quickstart "approve" records and spends your decision; the doing is yours.
 
 **d. Make it run by itself.** Mind runs no scheduler of its own. `triggers schedule` prints a systemd user timer and a
 cron line that call `tick`, and installs neither:
@@ -419,7 +418,7 @@ route is broken, or when a LiteLLM master key lies where a program of yours can 
 | `no triggers.md in <dir> — nothing runs by itself` and the file exists in `soul/` | the `triggers` commands were given the repository root | Give them the `soul/` directory (step 8b). |
 | `mind: nothing was sent — the working directory … contains the agent's repo … and this turn may write` | you raised write or run to 2 and started the turn inside the agent's repository, Mind's own directories, or a directory with credentials in it | Start the turn from a scratch directory. (Nothing on this page raises the dial.) |
 | `install.sh: a verified signature is required … cosign is not installed` | v0.11.0 and later need cosign | [README → Install](../README.md#1-get-cosign-once). |
-| `curl: (22) The requested URL returned error: 404` on `install.sh` | the URL names a tag that does not exist (`v0.11.5`) | Use `v0.11.5-alpha` (step 2). |
+| `curl: (22) The requested URL returned error: 404` on `install.sh` | the URL names a tag that does not exist (`v0.11.6`) | Use `v0.11.6-alpha` (step 2). |
 | `Mind wrote vectors for this subject to … and cannot reach it now` (from `mind erase`) | a vector store was reached once and a marker says Mind wrote there, and it does not answer now | Start the store and run it again, or, if it is gone for good, pass `--vectors-not-reached <the collection name the message prints>`; the certificate then says `not reached` and is not `erased-and-verified`. |
 
 Still stuck? Say what you ran, what you saw, and `mind --version`, in an

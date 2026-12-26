@@ -13,12 +13,12 @@ A test fails when this file is not what that command makes today.
 ## 1. The Bun runtime
 
 Every released binary is made by `bun build bin/mind.ts --compile`, which copies the Bun runtime
-(https://bun.sh, version 1.4.2, the one the release workflow installs) into the binary.
+(https://bun.sh, version 1.4.4, the one the release workflow installs) into the binary.
 Bun is licensed under the MIT licence. It statically links JavaScriptCore, which Bun's licensing
 page states is LGPL-2 licensed, and other libraries with their own licences. Bun lists all of them, with their
 licences, in its own `LICENSE.md` for the version above:
 
-    https://github.com/oven-sh/bun/blob/bun-v1.4.2/LICENSE.md
+    https://github.com/oven-sh/bun/blob/bun-v1.4.4/LICENSE.md
 
 That list is not copied here.
 

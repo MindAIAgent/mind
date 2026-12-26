@@ -449,6 +449,9 @@ describe("C. behaviour — every command, watched by a git that writes down its 
       // that looks harmless is the one nobody checks.
       ["worn", "--backend", "claude"],
       ["worn", "--subject", SUBJECT],
+      // #53's: a question about a folder, answered without writing anything — a read, which is the shape of command
+      // this file exists to watch.
+      ["workdir", "check", join(workspace, "somewhere"), "--json"],
       // S0.2's. It reads an agent repository through `derivedStatus` and
       // `historyFacts` — the second of which runs `git rev-list` and
       // `git config --get-regexp`, both on the verb allowlist — so it is
@@ -550,6 +553,10 @@ describe("C. behaviour — every command, watched by a git that writes down its 
       ["key", "prove", agent, "--subject", SUBJECT, "--market", "https://market.example", "--listing", "ts-reviewer", "--nonce", "A".repeat(43)],
       ["key", "verify-proof", join(workspace, "target.json"), "--key", "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo", "--market", "https://market.example", "--listing", "ts-reviewer", "--nonce", "A".repeat(43)],
       ["usage", "report", agent, "--subject", SUBJECT, "--market", "https://market.example", "--listing", "ts-reviewer", "--job", "job_01"],
+      // S20.4's (D-205): a comment draft signed with that key — screened, signed, printed; nothing sent, and no reason to start git.
+      ["comment", "draft", agent, "--subject", SUBJECT, "--market", "https://market.example", "--listing", "ts-reviewer", "--on", "agent", "--target", "sql-helper", "--body", "Kind and exact."],
+      // S20.3's (D-209): a post draft signed with that key — screened, signed, printed; nothing sent, and no reason to start git.
+      ["post", "draft", agent, "--subject", SUBJECT, "--market", "https://market.example", "--listing", "ts-reviewer", "--body", "Reviewed three pull requests this morning."],
       ["erase", SUBJECT, "--agent", agent, "--by", "the no-push test"],
       ["erase", SUBJECT, "--agent", agent, "--by", "the no-push test", "--yes"],
       ["new", "second", "--subject", SUBJECT],
@@ -634,6 +641,10 @@ describe("C. behaviour — every command, watched by a git that writes down its 
       // S15.8's: the key, and the signed usage report; S15.4's proof of it (D-141).
       "key",
       "usage",
+      // S20.4's (D-205): the signed draft of a comment, run above.
+      "comment",
+      // S20.3's (D-209): the signed draft of a post, run above.
+      "post",
       // S5.2's. Run in sequence above rather than in the flat list, because
       // `decide` needs the id `new` printed.
       "proposal",
@@ -649,6 +660,8 @@ describe("C. behaviour — every command, watched by a git that writes down its 
       "review",
       // S22.14's: `table` runs above.
       "dispatch",
+      // S22.8 / #53's: `workdir check` runs above, over the real filesystem and writing nothing.
+      "workdir",
     ]);
     const exempt = new Map([
       ["--version", "an alias of version"],

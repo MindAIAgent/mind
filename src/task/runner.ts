@@ -47,7 +47,8 @@
 import { join } from "node:path";
 import { linkClaim } from "../decide/proposals.ts";
 import { readFile } from "node:fs/promises";
-import { activeLimitMs, budgetSpent } from "./budget.ts";
+import { activeLimitMs, budgetSpent, deadlinePassed } from "./budget.ts";
+import { PAUSE_PARK_REASON } from "./pause.ts";
 import { LEFT_EXIT_CODE } from "./unit.ts";
 import { DEFAULT_BACKEND_WAIT_MINUTES, type BackendState } from "./backend-ready.ts";
 import { MAX_GATE_RED, redNote, type Handoff } from "./gate.ts";
@@ -84,6 +85,12 @@ export interface StepTurn {
   readonly model?: string | null;
   /** Input + output tokens, or `null` when the backend did not say. */
   readonly tokens: number | null;
+  /**
+   * S18.5 (AO-6): what the turn's `--json` said it was charged, in US micro-dollars, or `null` when it had no
+   * price (`model-unknown`, a table that cannot be used, a backend that reported nothing). Absent from a turn
+   * stub that does not price itself, which is the same as `null`.
+   */
+  readonly costUsdMicros?: number | null;
   readonly ms: number;
   /** The last lines of the turn's stderr: why, when it did not answer. */
   readonly error: string;
@@ -108,6 +115,11 @@ export interface RunnerDeps {
   readonly say: (line: string) => void;
   /** Is the brake (`mind stop`) on? */
   readonly brake: () => Promise<boolean>;
+  /**
+   * S18.6: has the owner paused the supervisor (`mind task pause`)? Asked at the top of the loop, so the step
+   * running finishes and the task parks with {@link PAUSE_PARK_REASON} instead of starting another one.
+   */
+  readonly paused?: () => Promise<boolean>;
   /** Run one step's turn. `started` is told the turn's process the moment it exists. */
   readonly turn: (record: TaskRecord, prompt: string, n: number, started: (process_: ProcessId) => Promise<void>) => Promise<StepTurn>;
   /** Bring up the task's browser when it has one (operate ≥ 1). */
@@ -308,9 +320,15 @@ export async function runTask(start: TaskRecord, deps: RunnerDeps): Promise<RunO
     for (;;) {
       if (deps.stopping() || (await stopRequested(taskDir))) return await finish("stopped", "it was asked to stop");
       if (await deps.brake()) return await finish("stopped", "the brake is on (`mind stop`)");
+      // S18.6 (AO-5): the soft kill switch. Parked, not stopped: `task resume-all` carries it on from here, and the
+      // step that was running when the pause came has already finished above.
+      if (deps.paused !== undefined && (await deps.paused())) return await finish("parked", PAUSE_PARK_REASON);
       if (leaving()) return await leave(undefined);
       const spent = budgetSpent(record);
       if (spent !== undefined) return await finish("budget", spent);
+      // S18.5 (AO-5): the wall-clock deadline, parked time counted. A task past it starts no further step.
+      const overdue = deadlinePassed(record, deps.now());
+      if (overdue !== undefined) return await finish("budget", overdue);
       const waited = await backendWait();
       if (waited !== undefined) return waited;
       if (record.browser !== null) {
@@ -422,6 +440,8 @@ export async function runTask(start: TaskRecord, deps: RunnerDeps): Promise<RunO
         summary,
         done: kind === "step" && read.ok && "done" in read && read.done,
         tokens: ran.tokens,
+        // S18.5: the turn's own price for this step, as its `--json` said; null is a step with no price, counted below.
+        costUsdMicros: ran.costUsdMicros ?? null,
         ms: ran.ms,
         waitedMs: watched.waitedMs,
       };
@@ -437,6 +457,9 @@ export async function runTask(start: TaskRecord, deps: RunnerDeps): Promise<RunO
           activeMs: record.used.activeMs + (noBackend === undefined ? Math.max(0, ran.ms - watched.waitedMs) : 0),
           tokens: record.used.tokens + (ran.tokens ?? 0),
           tokensUnknown: record.used.tokensUnknown + (sent && ran.tokens === null ? 1 : 0),
+          // S18.5 (AO-6): money for the steps that had a price, and a count of those that had none — never a silent 0.
+          usdMicros: (record.used.usdMicros ?? 0) + (sent && (ran.costUsdMicros ?? null) !== null ? (ran.costUsdMicros ?? 0) : 0),
+          usdUnknown: (record.used.usdUnknown ?? 0) + (sent && (ran.costUsdMicros ?? null) === null ? 1 : 0),
         },
       });
       deps.say(`task ${record.id}: ${kind === "plan" ? "plan" : `step ${n}`} — ${outcome}: ${summary}`);

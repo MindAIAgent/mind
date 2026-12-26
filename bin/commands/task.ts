@@ -11,6 +11,8 @@ import type { KeyObject } from "node:crypto";
 import { parseAllowlist } from "../../src/browser/allowlist.ts";
 import { MAX_TTL_SECONDS, browserDown, browserOutDir, browserUp } from "../../src/browser/runtime.ts";
 import { isStopped } from "../../src/decide/stop.ts";
+import { findProposal, proposalsDir, readProposals } from "../../src/decide/proposals.ts";
+import { liveQueueIo, queueProposal } from "../../src/task/from-proposal.ts";
 import { reasonsIn } from "../../src/decide/sensitive-lang.ts";
 import { chosenLanguage } from "../../src/lang.ts";
 import { engineCommand } from "../../src/guard/hooks.ts";
@@ -24,14 +26,23 @@ import {
   DEFAULT_STEP_SECONDS,
   LOG_FILE,
   MAX_APPROVAL_SECONDS,
+  MAX_DEADLINE_HOURS,
   MAX_MINUTES,
   MAX_TURNS,
+  usdAmount,
   NOT_ALLOWED_YET,
   VALUE_NOT_SHOWN,
   TASK_SCHEMA,
   approvalsOf,
   type ActionApproval,
   tickChoices,
+  guardFactsNow,
+  pauseOf,
+  readSupervisorStatus,
+  statusLines,
+  requestPause,
+  clearPause,
+  parkedByPause,
   browserTaskProblem,
   agentAncestor,
   runnerTaint,
@@ -46,6 +57,7 @@ import {
   listTasks,
   newTaskId,
   readTask,
+  writeTask,
   runTask,
   showLines,
   shownStatus,
@@ -67,6 +79,9 @@ import {
   type Started,
   type TaskRecord,
 } from "../../src/task/index.ts";
+import { holdsRunner, planTick, type GuardFacts } from "../../src/task/supervisor.ts";
+import { readSupervisor, stateFrom, writeSupervisor } from "../../src/task/supervisor-state.ts";
+import { letterFor, listDeadLetters, readDeadLetter, removeDeadLetter, requeueProblem, requeued, shouldSetAside, writeDeadLetter } from "../../src/task/dead-letter.ts";
 import { GRANTS_DIR, appendGrantEvent, covering, readGrants, type Grant } from "../../src/task/grants.ts";
 import { createTaskWorktree, defaultWorktreeRoot, guardedGit, type TaskWorktree } from "../../src/task/worktree.ts";
 import { spawnGuarded } from "../../src/spawn.ts";
@@ -81,7 +96,8 @@ import { plan as dispatchPlan } from "../../src/dispatch/plan.ts";
 
 const USAGE =
   "usage: mind task new <dir> --subject <id> --goal <text> [--backend a,b] [--model <m>] [--budget-turns <n>] [--budget-minutes <n>] " +
-  "[--budget-tokens <n>] [--kind <slug>] [--candidates a,b --from <id,id>  (with --backend auto)] [--worktree <repo> [--worktree-root <dir>] [--base <ref>] [--gate <command>]] [--operate 0|1|2] [--allow <origin>…] [--step-minutes <n>] [--approve-within <minutes>] [--backend-wait-minutes <n>] [--queue | --detach] [--json]\n" +
+  "[--budget-tokens <n>] [--budget-usd <usd>] [--deadline-hours <n>] [--kind <slug>] [--candidates a,b --from <id,id>  (with --backend auto)] [--worktree <repo> [--worktree-root <dir>] [--base <ref>] [--gate <command>]] [--operate 0|1|2] [--allow <origin>…] [--step-minutes <n>] [--approve-within <minutes>] [--backend-wait-minutes <n>] [--queue | --detach] [--json]\n" +
+  "       mind task new <dir> --subject <id> --proposal <approved-task-proposal> [--json]\n" +
   "       mind task list <dir> --subject <id> [--json]\n" +
   "       mind task show <task> <dir> --subject <id> [--json]\n" +
   "       mind task stop <task> <dir> --subject <id> [--json]\n" +
@@ -89,7 +105,12 @@ const USAGE =
   "       mind task run <task> <dir> --subject <id> [--detached]\n" +
   "       mind task approve <task> <approval> <dir> --subject <id> [--json]\n" +
   "       mind task deny <task> <approval> <dir> --subject <id> [--stop] [--json]\n" +
-  "       mind task tick <dir> --subject <id> [--max <n>] [--dry-run] [--json]";
+  "       mind task tick <dir> --subject <id> [--max <n>] [--accept-queued] [--dry-run] [--json]\n" +
+  "       mind task dead <dir> --subject <id> [--json]\n" +
+  "       mind task requeue <id> <dir> --subject <id> [--yes] [--json]\n" +
+  "       mind task status <dir> --subject <id> [--json]\n" +
+  "       mind task pause <dir> --subject <id> [--json]\n" +
+  "       mind task resume-all <dir> --subject <id> [--json]";
 
 /** One flag list per subcommand, so the help and the tree agree on who takes --json (test/cli/json-stdout.test.ts). */
 const NEW_BOOLEANS: readonly string[] = ["json", "detach", "queue"];
@@ -99,7 +120,10 @@ const STOP_BOOLEANS: readonly string[] = ["json"];
 const RUN_BOOLEANS: readonly string[] = ["json", "detach", "detached"];
 const APPROVE_BOOLEANS: readonly string[] = ["json"];
 const DENY_BOOLEANS: readonly string[] = ["json", "stop"];
-const TICK_BOOLEANS: readonly string[] = ["json", "dry-run"];
+const TICK_BOOLEANS: readonly string[] = ["json", "dry-run", "accept-queued"];
+const STATUS_BOOLEANS: readonly string[] = ["json"];
+const PAUSE_BOOLEANS: readonly string[] = ["json"];
+const RESUME_ALL_BOOLEANS: readonly string[] = ["json"];
 
 /** Exit codes: 0 done · 1 failed · 3 out of budget · 4 stopped · 5 already running or already ended · 6 parked · 75 left for resume. */
 const EXIT: Readonly<Record<string, number>> = { done: 0, failed: 1, budget: 3, stopped: 4, parked: 6 };
@@ -182,6 +206,8 @@ async function carry(record: TaskRecord, where: Place, say: (line: string) => vo
     now: () => new Date(),
     say,
     brake: () => isStopped(env),
+    // S18.6: the owner's pause — this runner's step finishes, then it parks instead of starting another.
+    paused: async () => (await pauseOf(where.tasks)).paused,
     turn: (current, prompt, n, started) => spawnStepTurn(engineCommand().argv, taskDir, current, prompt, n, started, process.env),
     harden: () => notDumpable(),
     dialOperate: async () => (await decideDial(where.dir, env, where.subject)).effective.operate,
@@ -287,8 +313,32 @@ async function underTurn(where: Place): Promise<number | undefined> {
   return 4;
 }
 
+/** S18.11 (D-215): queue the task an approved proposal names — its goal and budget come from the record alone. */
+async function newFromProposal(positional: readonly string[], options: ReadonlyMap<string, string>): Promise<number> {
+  const id = options.get("proposal") ?? "";
+  if (positional.length !== 1 || id === "" || [...options.keys()].some((key) => !["proposal", "subject", "json", "via", "queue"].includes(key))) {
+    return usageError("--proposal <id> takes its goal and budget from the approved record: give the agent directory and --subject, and nothing else");
+  }
+  const got = await place(positional[0], options.get("subject"));
+  if (!got.ok) return got.code;
+  const where = got.place;
+  const dir = await proposalsDir(dialEnv(), where.subject);
+  const stored = dir.ok ? findProposal(await readProposals(dir.path), id) : undefined;
+  if (stored === undefined) return usageError(`no proposal ${JSON.stringify(id)} for subject ${where.subject}; \`mind proposal list\` prints what is there`);
+  const queued = await queueProposal(stored, { subject: where.subject, dir: where.dir, via: options.get("via") === "web" ? "web" : "cli" }, liveQueueIo(dialEnv(), where.subject, where.tasks));
+  if (!queued.ok) {
+    console.error(`mind task: nothing was queued — ${queued.reason}`);
+    return 4;
+  }
+  if (options.has("json")) console.log(JSON.stringify({ ok: true, id: queued.task, queued: true, proposal: id }));
+  else console.log(queued.task);
+  console.error(`mind task: ${queued.task} is queued from proposal ${id} — no runner was started`);
+  return 0;
+}
+
 async function cmdNew(argv: readonly string[]): Promise<number> {
   const { positional, options } = parseArgs(argv, NEW_BOOLEANS);
+  if (options.has("proposal")) return newFromProposal(positional, options);
   if (options.has("queue") && options.has("detach")) return usageError("--queue stores a task without starting it; it cannot be used with --detach");
   const goal = (options.get("goal") ?? "").trim();
   if (positional.length !== 1 || goal === "") return usageError(USAGE);
@@ -304,10 +354,13 @@ async function cmdNew(argv: readonly string[]): Promise<number> {
   const turns = wholeNumber(options.get("budget-turns"), "--budget-turns", 1, MAX_TURNS);
   const minutes = wholeNumber(options.get("budget-minutes"), "--budget-minutes", 1, MAX_MINUTES);
   const tokens = wholeNumber(options.get("budget-tokens"), "--budget-tokens", 1, 1_000_000_000);
+  // S18.5 (AO-5, AO-6): a money limit, and how long the task may live at all — wall clock, parked time counted.
+  const usd = usdAmount(options.get("budget-usd"), "--budget-usd");
+  const deadline = wholeNumber(options.get("deadline-hours"), "--deadline-hours", 1, MAX_DEADLINE_HOURS);
   const step = wholeNumber(options.get("step-minutes"), "--step-minutes", 1, 120);
   const approve = wholeNumber(options.get("approve-within"), "--approve-within", 1, MAX_APPROVAL_SECONDS / 60);
   const backendWait = wholeNumber(options.get("backend-wait-minutes"), "--backend-wait-minutes", 1, MAX_BACKEND_WAIT_MINUTES);
-  for (const parsed of [turns, minutes, tokens, step, approve, backendWait]) if (!parsed.ok) return usageError(parsed.reason);
+  for (const parsed of [turns, minutes, tokens, usd, deadline, step, approve, backendWait]) if (!parsed.ok) return usageError(parsed.reason);
   const operateRaw = options.get("operate") ?? "0";
   if (!["0", "1", "2"].includes(operateRaw)) return usageError("--operate is 0 (no browser), 1 (look) or 2 (act on --allow)");
   const operate = Number(operateRaw) as 0 | 1 | 2;
@@ -340,6 +393,11 @@ async function cmdNew(argv: readonly string[]): Promise<number> {
   if (verdict.effective.stopped) {
     console.error("mind task: nothing was started — the brake is on (`mind stop`); `mind autonomy resume` releases it.");
     return 4;
+  }
+  // S18.6: the soft kill switch. `--queue` stores a task and starts nothing, so it is still allowed.
+  if (!options.has("queue")) {
+    const blocked = await pausedHere(where);
+    if (blocked !== undefined) return blocked;
   }
   if (operate >= 1) {
     if (allow.origins.length === 0) return usageError("a task with a browser (--operate 1 or 2) needs --allow <origin> for every site it may reach");
@@ -396,7 +454,12 @@ async function cmdNew(argv: readonly string[]): Promise<number> {
     model: options.get("model") ?? null,
     operate,
     allow: allow.origins.map((origin) => origin.text),
-    budget: { turns: turns.ok ? (turns.value ?? DEFAULT_BUDGET.turns) : 0, minutes: minutes.ok ? (minutes.value ?? DEFAULT_BUDGET.minutes) : 0, tokens: tokens.ok ? (tokens.value ?? null) : null },
+    budget: {
+      turns: turns.ok ? (turns.value ?? DEFAULT_BUDGET.turns) : 0,
+      minutes: minutes.ok ? (minutes.value ?? DEFAULT_BUDGET.minutes) : 0,
+      tokens: tokens.ok ? (tokens.value ?? null) : null,
+      ...(usd.ok && usd.value !== undefined ? { usdMicros: usd.value } : {}),
+    },
     stepSeconds: step.ok && step.value !== undefined ? step.value * 60 : DEFAULT_STEP_SECONDS,
     approvalSeconds: approve.ok && approve.value !== undefined ? approve.value * 60 : DEFAULT_APPROVAL_SECONDS,
     status: options.has("queue") ? "queued" : "planning",
@@ -405,13 +468,14 @@ async function cmdNew(argv: readonly string[]): Promise<number> {
     plan: null,
     steps: [],
     result: null,
-    used: { turns: 0, activeMs: 0, tokens: 0, tokensUnknown: 0 },
+    used: { turns: 0, activeMs: 0, tokens: 0, tokensUnknown: 0, usdMicros: 0, usdUnknown: 0 },
     runner: null,
     current: null,
     browser: null,
     notes: [],
     generation: 0,
     ...(backendWait.ok && backendWait.value !== undefined ? { backendWaitMinutes: backendWait.value } : {}),
+    ...(deadline.ok && deadline.value !== undefined ? { deadlineHours: deadline.value } : {}),
     ...(worktree === undefined ? {} : { worktree }),
     ...(gate === undefined ? {} : { gate }),
   };
@@ -461,6 +525,9 @@ async function cmdRun(argv: readonly string[], resuming: boolean): Promise<numbe
   if (nested !== undefined) return nested;
   const read = await readTask(where.tasks, where.subject, positional[0]!);
   if (!read.ok) return usageError(read.reason);
+  // S18.6: a runner is a runner, whoever asks for it while the supervisor is paused.
+  const blocked = await pausedHere(where);
+  if (blocked !== undefined) return blocked;
   if (resuming && !resumable(shownStatus(read.record))) {
     console.error(`mind task: ${read.record.id} is ${shownStatus(read.record)}, not interrupted or parked — nothing to resume.`);
     return 5;
@@ -485,6 +552,16 @@ async function cmdRun(argv: readonly string[], resuming: boolean): Promise<numbe
  * S22.10: carry on every task that is interrupted, or parked until a time that has come. Run by the owner's timer; it
  * starts nothing of its own accord and refuses while the brake is on.
  */
+/**
+ * The machine's facts for the queue's guard (S18.3): the backend is asked only when a queued task needs this machine's
+ * model (any other backend's readiness is the runner's own business, S18.2); the disk is read where the tasks live; and
+ * the GPU and port are not asked here — `null` is unknown, not bad.
+ */
+/** The tick's guard facts — one implementation, in `src/task/status.ts`, shared with `task status` (S18.7). */
+async function guardNow(records: readonly TaskRecord[], tasks: string): Promise<GuardFacts> {
+  return await guardFactsNow(records, tasks, dialEnv().env);
+}
+
 async function cmdTick(argv: readonly string[]): Promise<number> {
   const { positional, options } = parseArgs(argv, TICK_BOOLEANS);
   if (positional.length !== 1) return usageError(USAGE);
@@ -500,6 +577,8 @@ async function cmdTick(argv: readonly string[]): Promise<number> {
     console.error("mind task: the tick did nothing — the brake is on (`mind stop`); `mind autonomy resume` releases it.");
     return 4;
   }
+  const blocked = await pausedHere(where);
+  if (blocked !== undefined) return blocked;
   const { records } = await listTasks(where.tasks, where.subject);
   const choices = tickChoices(records, Date.now(), max.value ?? DEFAULT_TICK_MAX);
   const outcomes: { id: string; action: string; why: string }[] = [];
@@ -520,9 +599,202 @@ async function cmdTick(argv: readonly string[]): Promise<number> {
     }
     outcomes.push({ id: choice.id, action, why });
   }
+  if (options.has("accept-queued")) {
+    const guard = await guardNow(records, where.tasks);
+    const plan = planTick(records, { brake: false, guard });
+    const started: { id: string; why: string }[] = [];
+    for (const choice of plan.start) {
+      const record = records.find((entry) => entry.id === choice.id)!;
+      if (options.has("dry-run")) {
+        outcomes.push({ id: choice.id, action: "would accept", why: choice.why });
+        continue;
+      }
+      const began = await detach(record, where);
+      if (began.how === "already") {
+        outcomes.push({ id: choice.id, action: "skip", why: "a runner is already on it" });
+      } else {
+        started.push({ id: choice.id, why: choice.why });
+        outcomes.push({ id: choice.id, action: "accepted", why: choice.why });
+      }
+    }
+    for (const choice of plan.skip) outcomes.push({ id: choice.id, action: "queued", why: choice.why });
+    if (!options.has("dry-run")) {
+      await writeSupervisor(where.tasks, stateFrom(plan, started, new Date().toISOString())).catch((error: unknown) => {
+        console.error(`mind task: the supervisor's report was not written: ${error instanceof Error ? error.message : String(error)}`);
+      });
+    }
+    // A failed task that will not run again is set aside in the dead letter, once (D-211): the owner reads it, and
+    // only a person requeues it (`mind task requeue`).
+    if (!options.has("dry-run")) {
+      const at = new Date();
+      let setAside = 0;
+      for (const record of records) {
+        if (!shouldSetAside(record)) continue;
+        if ((await readDeadLetter(where.tasks, record.id)) !== undefined) continue;
+        await writeDeadLetter(where.tasks, letterFor(record, at)).then(() => (setAside += 1)).catch(() => undefined);
+      }
+      if (setAside > 0) console.error(`mind task: ${setAside} failed task(s) set aside in the dead letter — \`mind task dead\` lists them.`);
+    }
+  }
   if (options.has("json")) console.log(JSON.stringify({ ok: true, dryRun: options.has("dry-run"), tasks: outcomes }));
   else if (outcomes.length === 0) console.log("nothing to carry on");
   else for (const outcome of outcomes) console.log(`${outcome.id}  ${outcome.action} — ${outcome.why}`);
+  return 0;
+}
+
+/**
+ * S18.7 (AO-1, AO-3, AO-5) — the supervisor as it stands: the last tick (or the silence that replaced it), the
+ * pause, how many tasks are running, queued, parked and interrupted, the guard the next tick would apply, and what
+ * the tasks have used — with no cap it is compared to. The same object the page's strip is handed.
+ */
+async function cmdStatus(argv: readonly string[]): Promise<number> {
+  const { positional, options } = parseArgs(argv, STATUS_BOOLEANS);
+  if (positional.length !== 1) return usageError(USAGE);
+  const got = await place(positional[0], options.get("subject"));
+  if (!got.ok) return got.code;
+  const where = got.place;
+  const { records, unreadable } = await listTasks(where.tasks, where.subject);
+  const verdict = await decideDial(where.dir, dialEnv(), where.subject);
+  const status = await readSupervisorStatus(where.tasks, { records }, {
+    tick: await readSupervisor(where.tasks),
+    braked: verdict.effective.stopped,
+    env: dialEnv().env,
+    now: new Date(),
+  });
+  if (options.has("json")) {
+    console.log(JSON.stringify({ ...status, unreadable }));
+    return 0;
+  }
+  for (const bad of unreadable) console.error(`mind task: ${bad}`);
+  for (const line of statusLines(where.subject, status)) console.log(line);
+  return 0;
+}
+
+/**
+ * S18.6 (AO-5) — the soft kill switch. What would start work says this while the pause is on, and nothing else
+ * happens; `--queue` is the exception, because a queued task starts nothing until a tick takes it.
+ */
+async function pausedHere(where: Place): Promise<number | undefined> {
+  const state = await pauseOf(where.tasks);
+  if (!state.paused) return undefined;
+  const since = state.at === null ? "" : ` since ${state.at}`;
+  const who = state.by === null ? "" : ` (${state.by})`;
+  console.error(`mind task: nothing was started — the supervisor is paused${since}${who}; \`mind task resume-all\` starts it again.`);
+  return 4;
+}
+
+/** Who asked, for the pause's own file: the same words a stop request uses. */
+const askedBy = (options: ReadonlyMap<string, string>): string => (options.get("via") === "web" ? "the owner, on the web page" : "the owner, at a terminal");
+
+/** `mind task pause` — a step that is running finishes; no next step, no queued task, no runner of any kind starts. */
+async function cmdPause(argv: readonly string[]): Promise<number> {
+  const { positional, options } = parseArgs(argv, PAUSE_BOOLEANS);
+  if (positional.length !== 1) return usageError(USAGE);
+  const got = await place(positional[0], options.get("subject"));
+  if (!got.ok) return got.code;
+  const where = got.place;
+  const was = await pauseOf(where.tasks);
+  const state = await requestPause(where.tasks, askedBy(options), new Date());
+  // Only a task a runner is holding has a step to finish; a queued one is simply not taken (S18.6).
+  const running = (await listTasks(where.tasks, where.subject)).records.filter((record) => holdsRunner(record.status)).length;
+  if (options.has("json")) {
+    console.log(JSON.stringify({ ok: true, paused: true, since: state.at, by: state.by, alreadyPaused: was.paused, running }));
+    return 0;
+  }
+  if (was.paused) console.log(`paused already${was.at === null ? "" : ` since ${was.at}`}${was.by === null ? "" : ` (${was.by})`} — nothing new was asked`);
+  else console.log(`paused — no step starts and no queued task is taken until \`mind task resume-all\``);
+  // What a person expects after pressing it: the steps now running finish, and their tasks are set aside.
+  if (running > 0) console.error(`mind task: ${running} task(s) are running; each finishes the step it is on, then parks.`);
+  return 0;
+}
+
+/** `mind task resume-all` — start work again, and carry on the tasks the pause set aside. */
+async function cmdResumeAll(argv: readonly string[]): Promise<number> {
+  const { positional, options } = parseArgs(argv, RESUME_ALL_BOOLEANS);
+  if (positional.length !== 1) return usageError(USAGE);
+  const got = await place(positional[0], options.get("subject"));
+  if (!got.ok) return got.code;
+  const where = got.place;
+  const was = await clearPause(where.tasks);
+  const { records } = await listTasks(where.tasks, where.subject);
+  const aside = records.filter(parkedByPause);
+  const outcomes: { id: string; action: string; why: string }[] = [];
+  for (const record of aside) {
+    const started = await detach(record, where);
+    outcomes.push(
+      started.how === "already"
+        ? { id: record.id, action: "skip", why: "a runner is already on it" }
+        : { id: record.id, action: "resumed", why: "it was parked by the pause" },
+    );
+  }
+  const resumed = outcomes.filter((outcome) => outcome.action === "resumed").length;
+  if (options.has("json")) {
+    console.log(JSON.stringify({ ok: true, wasPaused: was, resumed, tasks: outcomes }));
+    return 0;
+  }
+  console.log(was ? "the pause is released — new steps and queued tasks start again" : "it was not paused; nothing to release");
+  if (outcomes.length === 0) console.log("no task was set aside by the pause");
+  for (const outcome of outcomes) console.log(`${outcome.id}  ${outcome.action} — ${outcome.why}`);
+  return 0;
+}
+
+
+const DEAD_BOOLEANS: readonly string[] = ["json"];
+
+/** `mind task dead` — the tasks a tick will not run again, and why (D-211). */
+async function cmdDead(argv: readonly string[]): Promise<number> {
+  const { positional, options } = parseArgs(argv, DEAD_BOOLEANS);
+  if (positional.length !== 1) return usageError(USAGE);
+  const got = await place(positional[0], options.get("subject"));
+  if (!got.ok) return got.code;
+  const letters = await listDeadLetters(got.place.tasks);
+  if (options.has("json")) {
+    console.log(JSON.stringify({ dead: letters }));
+    return 0;
+  }
+  if (letters.length === 0) {
+    console.log("no dead letters");
+    return 0;
+  }
+  for (const letter of letters) {
+    console.log(`${letter.id}  ${letter.kind}  ${letter.attempts} attempt(s)  repair: ${letter.repair} — ${letter.why}`);
+  }
+  return 0;
+}
+
+const REQUEUE_BOOLEANS: readonly string[] = ["json", "yes"];
+
+/** `mind task requeue` — a person puts a set-aside task back in the queue (D-211). It needs `--yes`. */
+async function cmdRequeue(argv: readonly string[]): Promise<number> {
+  const { positional, options } = parseArgs(argv, REQUEUE_BOOLEANS);
+  if (positional.length !== 2) return usageError(USAGE);
+  const [id, dir] = positional as [string, string];
+  const got = await place(dir, options.get("subject"));
+  if (!got.ok) return got.code;
+  const read = await readTask(got.place.tasks, got.place.subject, id);
+  if (!read.ok) {
+    console.error(`mind task: ${read.reason}`);
+    return read.missing ? 2 : 1;
+  }
+  const letter = await readDeadLetter(got.place.tasks, id);
+  if (letter === undefined) {
+    console.error("mind task: no dead letter for that task — it is not set aside");
+    return 2;
+  }
+  const problem = requeueProblem(letter);
+  if (problem !== undefined) {
+    console.error(`mind task: not requeued — ${problem}`);
+    return 1;
+  }
+  if (!options.has("yes")) {
+    console.log(`would requeue ${id} — run again with --yes: it goes back to the queue with a fresh runner count.`);
+    return 0;
+  }
+  const at = new Date();
+  await writeTask(got.place.tasks, requeued(read.record, at));
+  await removeDeadLetter(got.place.tasks, id);
+  if (options.has("json")) console.log(JSON.stringify({ requeued: id, at: at.toISOString() }));
+  else console.log(`${id} requeued — \`mind task tick --accept-queued\` can start it.`);
   return 0;
 }
 
@@ -659,6 +931,16 @@ export async function cmdTask(argv: readonly string[]): Promise<number> {
       return cmdRun(rest, true);
     case "tick":
       return cmdTick(rest);
+    case "status":
+      return cmdStatus(rest);
+    case "pause":
+      return cmdPause(rest);
+    case "resume-all":
+      return cmdResumeAll(rest);
+    case "dead":
+      return cmdDead(rest);
+    case "requeue":
+      return cmdRequeue(rest);
     case "approve":
       return cmdDecide(rest, "approve");
     case "deny":

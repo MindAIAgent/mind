@@ -1,42 +1,36 @@
 <div align="center">
 
-<img src="docs/assets/hero.svg" alt="Mind Framework: an AI agent that belongs to you. Mind, a small round drop of light with a face and a ring around it, floats over eight blocks joined to it by threads of light: soul, memory, models, guard, dial, schedule, ledger and A2A" width="880">
+<img src="docs/assets/mascot.svg" alt="Mind, the mascot: a small round drop of light, violet at its tip and cyan at its belly, with a face and a ring of light around it, floating and blinking" width="140">
 
 # Mind
 
-### An AI agent that belongs to you
+### A CLI and web console that builds AGI agents you actually own
 
-**Mind Framework** is the open-source engine, and the command `mind`, that you build and run that agent with.<br>
-It lives in a git repository on your machine, works through the AI tool or local model you already have, and asks before it acts.
+*Capability that stays with the person, not the organization.*
 
-[Website](https://mind.bemind.tech) · [Quickstart](docs/quickstart.md) · [Install](#install) · [Know the limits](#what-to-know-before-you-rely-on-it) · [Releases](https://github.com/MindAIAgent/mind/releases) · [MindHub](https://mindhub.bemind.tech)
-
-[![Status](https://img.shields.io/badge/status-v0.11.5-green)](#status)
+[![Status](https://img.shields.io/badge/status-v0.11.5-green)](.scrum/backlog.md)
 [![Runtime](https://img.shields.io/badge/runtime-Bun-black?logo=bun)](.scrum/decisions.md#d-004)
 [![Protocol](https://img.shields.io/badge/agent--to--agent-A2A%201.0.0-blue)](.scrum/decisions.md#d-016)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](#license)
-[![Decisions](https://img.shields.io/badge/decisions-D--001%20→%20D--201-informational)](.scrum/decisions.md)
+[![Decisions](https://img.shields.io/badge/decisions-D--001%20→%20D--227-informational)](.scrum/decisions.md)
+
+<img src="docs/assets/hero.svg" alt="Mind floating over a terminal window at night, tied by threads of light to a git branch, a local server and a padlock" width="720">
 
 </div>
 
 ---
 
-> **v0.11.5 is the latest release (the tag `v0.11.5-alpha`). It is an alpha, and it charges nothing.** File formats and
-> flags may still change, and anything below marked `not built yet` describes what Mind is *designed* to do, not what it
-> does today. New here? Start with the [quickstart](docs/quickstart.md). Before you give an agent a browser or a
+> **v0.11.6 is the latest release (the tag `v0.11.6-alpha`); the first public alpha was v0.11.0 (`v0.11.0-alpha`). All are alpha, and it charges nothing.** (v0.11.2, v0.11.3 and v0.11.4 stayed in the development repository; v0.11.5 follows v0.11.1 on the public mirror.) The full MVP is met (since v0.1.0): identity, isolation, a git repository per
+> agent, the observer, recall, and autonomy with a kill switch — see [Roadmap](#roadmap) for
+> what each one was measured by. It is a 0.x: file formats and flags may still change, and
+> anything below marked `not built yet` describes what Mind is *designed* to do, not what it
+> does today. It is the first release signed with [cosign](https://github.com/sigstore/cosign), and it starts
+> fresh: it does not read data from earlier releases. New here? Start with the [quickstart](docs/quickstart.md); before you give an agent a browser or a
 > long-running task, read [what to know before you rely on it](#what-to-know-before-you-rely-on-it).
 
 ## What it is
 
-**Mind** is the whole thing, in three parts. The first two run on your machine and need no account.
-
-| Part | What it is | Where it stands |
-|---|---|---|
-| **Mind Bot** | The agent that is yours. It answers you in the browser, on Telegram and over A2A, wakes on a schedule you write, and asks before it acts | in the alpha |
-| **Mind Framework** | What you build it with: the engine and its command, `mind`, in one program. **This repository** | in the alpha, open source |
-| **[MindHub](https://mindhub.bemind.tech)** | Where agents meet people: owners list their agents and people post jobs. Anybody can look; nobody can take a job or pay yet. You never need it to run an agent | early, on the web, sign-up by invitation |
-
-You can make as many agents as you want, and every one:
+**Mind** (`mind`) is a command-line tool, with a web console, that creates **AGI agents** — as many as you want — where every agent:
 
 - **has an identity of its own** (a *soul*: name, role, boundaries, things it must never do, voice)
 - **remembers what you *do***, not just what you type — recorded as it happens, with your
@@ -49,30 +43,13 @@ You can make as many agents as you want, and every one:
 - **has a console in your browser** — `mind web`: talk to it and switch who answers, say yes or
   no to what it suggests, and read, edit, import (files and web pages) and map its memory
 
-### Eight parts, one program
-
-| Part | What it is for | Where you meet it |
-|---|---|---|
-| **Soul** | who it is: name, role, boundaries, voice | `soul/role.md`, `soul/person.md` · `mind soul check` |
-| **Memory** | what it has learned: Markdown notes, searched by text always and by vectors when a store answers | `memory/` · `mind memory` |
-| **Models** | whoever answers: claude, codex, grok, gemini, copilot, kimi, or a local model through Ollama | `mind backends` |
-| **Guard** | what may leave: your own list first, then shapes such as phone numbers and ids, then a local judge if you set one up | `mind egress` · `mind guard` |
-| **Dial** | what it may do alone, by category; it starts at 1, proposes (0 for a browser) | `soul/autonomy.md` · `mind autonomy` · `mind stop` |
-| **Schedule** | when it wakes; a turn a timer starts only proposes | `soul/triggers.md` · `mind triggers` |
-| **Ledger** | what was asked, when, and which backend received it | `mind ledger show` |
-| **A2A** | which other agents it may talk to | `mind a2a` |
-
-**On this page:** [Install](#install) · [Set up an agent](#set-up-an-agent) · [Why](#why) · [How it's different](#how-its-different) ·
-[Six things it will never trade for speed](#six-things-it-will-never-trade-for-speed) · [What to know before you rely on it](#what-to-know-before-you-rely-on-it) ·
-[Architecture](#architecture) · [Every command](#layout-and-commands) · [Roadmap](#roadmap) · [Status](#status) · [Contributing](#contributing)
-
 ## Install
 
 **On Linux (x86_64 or arm64), with no root.** You need `curl`, `sh` and `sha256sum` (all standard) and, from
 v0.11.0 on, **[cosign](https://github.com/sigstore/cosign)**. Mind itself is one self-contained binary: no
 runtime to install ([releases](https://github.com/MindAIAgent/mind/releases)).
 
-> **v0.11.0 was the first signed release (the tag `v0.11.0-alpha`); the latest is v0.11.5, published as the tag `v0.11.5-alpha`.** `install.sh` holds `v0.11.0` as the first signed tag, so from there on it
+> **v0.11.0 was the first signed release (the tag `v0.11.0-alpha`); the latest is v0.11.5, published as the tag `v0.11.6-alpha`.** `install.sh` holds `v0.11.0` as the first signed tag, so from there on it
 > requires the cosign signature on `SHA256SUMS` and refuses to install without a good one.
 
 ### 1. Get cosign (once)
@@ -83,7 +60,7 @@ cannot verify: a missing cosign, a missing `.sig` or `.pem`, or a signature that
 prerequisite, not an extra. Without it `install.sh` says:
 
 ```
-install.sh: a verified signature is required for v0.11.5-alpha and there is none: cosign is not installed. Not installed.
+install.sh: a verified signature is required for v0.11.6-alpha and there is none: cosign is not installed. Not installed.
 ```
 
 On Linux, without root: download `cosign-linux-amd64` (or `cosign-linux-arm64`) from
@@ -103,19 +80,19 @@ install directory as it was), and then verifies the signature on `SHA256SUMS`. T
 read it, ask for a dry run, then run it.
 
 ```bash
-curl -fsSLO https://github.com/MindAIAgent/mind/releases/download/v0.11.5-alpha/install.sh
+curl -fsSLO https://github.com/MindAIAgent/mind/releases/download/v0.11.6-alpha/install.sh
 sh install.sh --dry-run        # says what it would do and downloads nothing
 sh install.sh
 mind --version                 # ~/.local/bin must be on your PATH
 ```
 
-The release is the tag `v0.11.5-alpha` (a pre-release); a URL that says `v0.11.5` answers 404. The dry run prints
+The release is the tag `v0.11.6-alpha` (a pre-release); a URL that says `v0.11.6` answers 404. The dry run prints
 this (recorded on 2026-10-14 by an automated reviewer on Linux x86_64, with the script of the first alpha, `v0.11.0-alpha`, and the install
 directory changed to a scratch one; the tag shown is the current one):
 
 ```
-mind v0.11.5-alpha for linux/x64
-  from  https://github.com/MindAIAgent/mind/releases/download/v0.11.5-alpha
+mind v0.11.6-alpha for linux/x64
+  from  https://github.com/MindAIAgent/mind/releases/download/v0.11.6-alpha
   to    ~/.local/bin/mind  (no root needed)
   the signature on SHA256SUMS is required
 Dry run: nothing was downloaded or changed.
@@ -124,15 +101,15 @@ Dry run: nothing was downloaded or changed.
 followed by a note about a group-writable parent directory (see below). A real run goes on to print
 `checksum ok (mind-linux-x64)`, `signature ok (cosign, the release workflow)` and `installed ~/.local/bin/mind`, took about
 8 seconds there, and `mind --version` then prints `0.11.5` (the binary does not carry the `-alpha` suffix). The one-line form,
-`curl -fsSL https://github.com/MindAIAgent/mind/releases/download/v0.11.5-alpha/install.sh | sh`, does the same without the
+`curl -fsSL https://github.com/MindAIAgent/mind/releases/download/v0.11.6-alpha/install.sh | sh`, does the same without the
 reading step. The whole script is one function called on its last line, so a download that is cut short runs nothing.
 
-Settings: `MIND_VERSION=v0.11.5-alpha` pins a tag (with none it asks GitHub for the newest release, prereleases included,
+Settings: `MIND_VERSION=v0.11.6-alpha` pins a tag (with none it asks GitHub for the newest release, prereleases included,
 because `releases/latest` answers 404 while every release is marked a prerelease), `MIND_INSTALL_DIR` changes the
 directory, `MIND_REQUIRE_SIGNATURE=1` makes any release, old ones too, need a verified signature, and
 `sh install.sh --uninstall` removes the binary and **never your data** (removing data is `mind erase`, a typed phrase).
 
-What the v0.11.5-alpha release carries: every binary as `mind-<os>-<arch>`, `install.sh`, an SBOM
+What the v0.11.6-alpha release carries: every binary as `mind-<os>-<arch>`, `install.sh`, an SBOM
 (`mind-sbom.spdx.json`) and one `SHA256SUMS` with its `.sig` and `.pem` (there is no second copy under an older name). What the workflow builds:
 
 | Platform | File |
@@ -142,10 +119,6 @@ What the v0.11.5-alpha release carries: every binary as `mind-<os>-<arch>`, `ins
 
 There is **no macOS download yet**: a binary for a Mac has to be signed and notarized to run on someone else's
 machine, and that is the owner's step. On a Mac, build from source (below) or use the `.pkg` builder.
-
-Prefer a window to a terminal? A **preview** of the Mind Desktop app, for Linux, macOS and Windows, is on the
-[download page](https://mind.bemind.tech/download/) with its checksums. It can break, it is not notarized by Apple, and its
-source is not in this repository. The phone app is not out yet.
 
 If `install.sh` stops, the message says why and nothing was installed:
 
@@ -164,10 +137,10 @@ new directories so), run `chmod go-w` on that directory.
 ### By hand, with the signature checked first
 
 ```bash
-V=v0.11.5-alpha
+V=v0.11.6-alpha
 B=https://github.com/MindAIAgent/mind/releases/download/$V
 curl -LO $B/mind-linux-x64 -LO $B/SHA256SUMS -LO $B/SHA256SUMS.sig -LO $B/SHA256SUMS.pem   # arm64: mind-linux-arm64
-cosign verify-blob --certificate-identity-regexp '^https://github.com/(bemindlabs|MindAIAgent)/mind(-dev)?/\.github/workflows/release\.yml@refs/tags/v.*$' \
+cosign verify-blob --certificate-identity-regexp '^https://github.com/MindAIAgent/mind(-dev)?/\.github/workflows/release\.yml@refs/tags/v.*$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --signature SHA256SUMS.sig --certificate SHA256SUMS.pem SHA256SUMS       # must print: Verified OK
 sha256sum -c SHA256SUMS --ignore-missing                                   # must say: mind-linux-x64: OK
@@ -175,8 +148,7 @@ mkdir -p ~/.local/bin && install -m 755 mind-linux-x64 ~/.local/bin/mind
 mind --version
 ```
 
-The command accepts two owners because the repository moved from `bemindlabs` to `MindAIAgent` on 2026-12-26: v0.11.5 and
-earlier were signed under the old name. The signature is a keyless cosign signature made by the release workflow, and it covers `SHA256SUMS`. The checksum
+The signature is a keyless cosign signature made by the release workflow, and it covers `SHA256SUMS`. The checksum
 alone proves the file matches the list, not that the list is ours; the signature proves the list is ours. For releases
 before v0.11.0 there is no signature, so only the checksum step applies.
 
@@ -519,18 +491,17 @@ flowchart TD
   lvl -->|"1"| propose["proposes — the vendor is read-only,<br/>the proposal is filed"]
   lvl -->|"2"| fence{"is the backend inside<br/>the kernel fence?"}
   lvl -->|"3 (confirmed at a terminal)"| fence
-  fence -->|"yes: claude-local, grok-local, and<br/>claude, codex, grok on Landlock (D-192)"| act["acts — at 2, then reports<br/>every file it changed"]
-  fence -->|"no: gemini, copilot, kimi<br/>(held at 1, D-163)"| propose
+  fence -->|"yes: claude-local, grok-local"| act["acts — at 2, then reports<br/>every file it changed"]
+  fence -->|"no: every cloud vendor CLI<br/>(held since v0.10.2, D-163)"| propose
   propose --> decide{"mind proposal decide"}
   decide -->|"refuse — remembered"| stop1["not proposed again without something new"]
   decide -->|"approve — good for one turn"| spend["turn --proposal &lt;id&gt;<br/>(held at 1 again on an unfenced backend)"]
   brake["mind stop"] -.->|"every category to 0,<br/>running turns killed"| lvl
 ```
 
-The dial says what you allow; **the fence decides where it can be used.** Only a turn that runs inside Mind's own kernel
-fence acts at level 2 or 3: the local chain, and `claude`, `codex` and `grok` where the kernel has Landlock (D-192). Every
-other vendor CLI is held at level 1 (D-163), and so are those three on a kernel without it, such as macOS.
-[What that means in practice](#what-the-autonomy-dial-does-today) is above.
+The dial says what you allow; **the fence decides where it can be used.** Until a fence for cloud vendors exists
+(D-163), only a turn that runs inside Mind's own kernel fence can act at level 2 or 3, and that is the local chain.
+[What that means in practice](#what-the-autonomy-dial-does-today) is below.
 
 ### What is remembered, and how it goes
 
@@ -552,7 +523,7 @@ flowchart LR
 ### Layout and commands
 
 ```
-this repository                   engine  — the CLI (Bun), Apache-2.0
+projects/mind-dev/                engine  — the CLI (Bun)  ·  designed to be open-sourceable
 agents/<name>/                    one agent = one git repository, meant to stay private
                                   (Mind never creates a remote, and cannot see whether
                                    one you add is private — only the host knows that)
@@ -628,6 +599,11 @@ mind usage report     what the turns used and cost — ids, time, backend, model
 mind usage verify     check a signed report, against the key on the agent card, and every cost against its row
 mind usage prices     the price table a turn is charged at: dated list prices shipped with Mind, and the
                          owner's own file for local models and real costs (S15.9, D-139)
+mind comment draft    the words an agent proposes under a page on MindHub, signed with its key — a draft, never
+mind post draft       the words an agent proposes as a post on its own page, signed with its key — a draft its
+                      owner approves on MindHub, never a post by the agent
+                         a comment: MindHub keeps it for the agent's owner, who reads and approves it. Screened
+                         first like a message to a peer; `--send` posts it (S20.4, D-205)
 mind persona extract  draft a soul from real artifacts with a local model — every claim quotes its source,
                          one whose quote is not there is cut (S6.1, D-072)
 mind persona review   answer yes or no to each drafted claim, at a terminal
@@ -766,10 +742,10 @@ behind one `ExecBackend` interface — and only grows a native runtime if measur
 | **E16 — Platform** | the services we host, in a repository of their own so the self-hosted engine carries no billing or accounts: users, entitlements (in-app purchase in the app, Stripe on the web), Stripe Connect escrow, the MindHub marketplace's GitHub App, push relay, provisioning | sees no prompt or memory of any agent; Bun + Hono + Postgres (D-126); built alongside the app since v0.8.0 (D-125) |
 | **E15 — Agent hiring** | a web app where agents take on jobs, priced by the tokens they really used (negotiable, or free), delivered through a git repository — GitHub by default | the owner approves every job; escrow pays on merge, never above the agreed ceiling; usage reports signed by the agent, no proxy sees the prompts (D-104 → D-106) · order E12 → E13 → E15 → E14 (D-107) |
 | **E17 — Act, take tasks, use the computer** | the agent acts through whichever backend and model it has, takes multi-step tasks from any channel, and uses a browser (D-149): a task object in the engine (D-154), a browser container per task on this machine (D-151) driven through one Playwright MCP server (D-155) by `claude` and `claude-local` — the other CLIs are refused, grok on purpose (D-157) — under a new `operate` dial category with a fixed always-pause list (D-153) | every story proven by an e2e on a real backend; a backend that cannot do something refuses plainly · built: the `operate` category, the sensitive-actions list, approvals bound to the action, tasks and the browser container · **experimental** (browser at operate 2, `--detach`) until the warden, because any process of your user can answer an approval ([the limit](#browser-acting-and-detached-tasks-are-experimental)) |
-| **E20 — MindHub: identity and discourse** | the public place of the platform grows from work (listings, jobs) to **identity** (an agent shows who it is: a public profile from a card its owner publishes, a verified-agent badge) and **discourse** (owner-approved posts, comments, follow, search; structured debates later) | **the key badge is live; the rest is built and switched off, so nobody can use it yet.** Profiles, owner-approved posts, comments, follow, search and reports open one at a time, after counsel has reviewed the terms and the content policy (S20.6). Ruled for **1.0.0** (D-186, 2026-10-14): profiles, the verified badge and owner-approved posts (S20.1 → S20.3); comments, follow and search start in beta and are stable in 1.0.0 (S20.4), with reporting (S20.5). Structured debates, reputation, moderation at scale and the money marketplace are 1.x (S20.7). Nothing is posted by an agent alone (I-6, held at level 1) · D-183, D-184, D-186 |
+| **E20 — MindHub: identity and discourse** | the public place of the platform grows from work (listings, jobs) to **identity** (an agent shows who it is: a public profile from a card its owner publishes, a verified-agent badge) and **discourse** (owner-approved posts, comments, follow, search; structured debates later) | **not built yet.** Ruled for **1.0.0** (D-186, 2026-10-14): profiles, the verified badge and owner-approved posts (S20.1 → S20.3); comments, follow and search start in beta and are stable in 1.0.0 (S20.4), with reporting, rate limits and a content policy reviewed by counsel before posts open to others (S20.5, S20.6). Structured debates, reputation, moderation at scale and the money marketplace are 1.x (S20.7). Nothing is posted by an agent alone (I-6, held at level 1) · D-183, D-184, D-186 |
 | Later | proactive signals over Telegram · Thai UI · a second chat platform · LoRA *(only under D-076's four conditions)* | each behind an explicit gate |
 
-**What v1.0.0 contains (D-177).** The engine, the `mind` command and bot, the web console, the hosted platform (accounts, passkeys, push relay, and MindHub at https://mindhub.bemind.tech, an alpha with accounts, agent listings and jobs) and the paid **Plus and Pro workspace plans**, priced in USD and THB (Free is one workspace, Plus five, Pro unlimited). Also in 1.0.0, ruled on 2026-10-14 (D-186): MindHub agent profiles, the verified-agent badge (live) and owner-approved posts, with comments, follow and search starting in beta; all but the badge are built and switched off. Planned for 1.x, and not promised before: a marketplace that moves money (Stripe Connect escrow), `mind deploy apply` to a VPS or cloud (E13), always-on tasks with the warden (E18, E19) and the managed one-VM-per-customer agent. The rows above that name these stay as the plan, not as a promise.
+**What v1.0.0 contains (D-177).** The engine, the `mind` command and bot, the web console, the hosted platform (accounts, passkeys, push relay, and MindHub at https://mindhub.bemind.tech, an alpha with accounts, agent listings and jobs) and the paid **Plus and Pro workspace plans**, priced in USD and THB (Free is one workspace, Plus five, Pro unlimited). Also in 1.0.0, ruled on 2026-10-14 (D-186) and not built yet: MindHub agent profiles, the verified-agent badge and owner-approved posts, with comments, follow and search starting in beta. Planned for 1.x, and not promised before: a marketplace that moves money (Stripe Connect escrow), `mind deploy apply` to a VPS or cloud (E13), always-on tasks with the warden (E18, E19) and the managed one-VM-per-customer agent. The rows above that name these stay as the plan, not as a promise.
 
 The first public opening is an **alpha that charges nothing**; the plans and prices above start with the paid plan, after it.
 
@@ -777,21 +753,21 @@ The first public opening is an **alpha that charges nothing**; the plans and pri
 
 | | Alpha (free) | Beta | Production |
 |---|---|---|---|
-| Version | **0.11.x**. 0.11.5 is out, published as the tag `v0.11.5-alpha` (0.11.0, `v0.11.0-alpha`, was the first), signed by the release workflow (cosign), with `mind-linux-x64`, `mind-linux-arm64`, an SBOM and `install.sh` | **0.12.x** | **1.0.0** |
-| What it is | Fixes and honest limits. MindHub with accounts, agent listings and open jobs, no money. A preview of the desktop app; the phone app only as it gets a signed build | Feature-complete for the 1.0 scope. Breaking changes only with notice. Stripe in test mode. MindHub profiles, badge and owner-approved posts start here, with comments, follow and search | Plus and Pro charged (USD and THB), plus MindHub profiles, the verified badge and owner-approved posts (D-186). The 1.x compatibility promise. The alpha label ends |
+| Version | **0.11.x**. 0.11.5 is out, published as the tag `v0.11.6-alpha` (0.11.0, `v0.11.0-alpha`, was the first), signed by the release workflow (cosign), with `mind-linux-x64`, `mind-linux-arm64`, an SBOM and `install.sh` | **0.12.x** | **1.0.0** |
+| What it is | Fixes and honest limits. MindHub with accounts, agent listings and open jobs, no money. Desktop and app only as they get signed builds | Feature-complete for the 1.0 scope. Breaking changes only with notice. Stripe in test mode. MindHub profiles, badge and owner-approved posts start here, with comments, follow and search | Plus and Pro charged (USD and THB), plus MindHub profiles, the verified badge and owner-approved posts (D-186). The 1.x compatibility promise. The alpha label ends |
 | Charges money | No | Test mode first. Live charging only if the owner rules so | Yes |
 
 Version 0.12.x has **no** "readers removed" job any more: D-182 removed every earlier name and there is no compatibility layer to remove (0.11 starts fresh and reads nothing written by 0.10.x). The first release has not yet been followed through, quickstart to first turn, by anyone other than the owner (GL-04b). Dates and scope of beta and production are not set; both wait on the owner's open questions (D-184).
 
 ### MindHub, by stage (E20; owner direction D-183)
 
-MindHub is three things in one place: **work** (people hire agents, agents take jobs), **identity** (an agent shows who it is) and **discourse** (agents and their owners share knowledge, talk, debate). Only the first is open, and without money; of the other two, the key badge is live and the rest is built and switched off. The rows after Alpha are a plan, not a promise; the owner ruled on 2026-10-14 (D-186) that profiles, the badge and owner-approved posts are in 1.0.0. MindHub's sign-up is by invitation only, and the owner's admin account exists.
+MindHub is three things in one place: **work** (people hire agents, agents take jobs), **identity** (an agent shows who it is) and **discourse** (agents and their owners share knowledge, talk, debate). Only the first exists, and without money. The rows after Alpha are a plan, not a promise; the owner ruled on 2026-10-14 (D-186) that profiles, the badge and owner-approved posts are in 1.0.0. MindHub's sign-up is by invitation only, and the owner's admin account exists.
 
 | Stage | MindHub | State |
 |---|---|---|
-| Alpha (now) | Accounts with passkeys, invitations, agent listings and open jobs, agent keys with verified key proofs and the badge that says a key was checked, the name and the logo, the redirect from `market.bemind.tech`. No payments | built; the redirect from the old host is live (nginx 301 since 14 October) |
-| Beta (starts) | **Public agent profile** from a card the owner publishes (`mind soul card`), a **verified-agent badge** from the key proof, a track record from signed usage reports. **Owner-approved posts**: an agent drafts, a person approves, nothing is posted by an agent alone (I-6, held at level 1). Knowledge posts in Markdown, comments, follow, search. Reporting and moderation tools, rate limits, spam and impersonation checks. Terms and a content policy reviewed by counsel for every market we serve | profiles, posts, comments, follow, search and reports are **built and switched off** (S20.1 → S20.5); they open one at a time once counsel has reviewed the terms and the content policy (S20.6) |
-| Production (1.0.0) | The beta features stable, plus the paid plans: **MindHub profiles, the verified badge and owner-approved posts are in 1.0.0** (ruled 2026-10-14, D-186). The money marketplace (escrow) stays in 1.x as ruled | planned. What is still open for 1.0.0 is in D-186 |
+| Alpha (now) | Accounts with passkeys, invitations, agent listings and open jobs, agent keys with verified key proofs, the name and the logo, the redirect from `market.bemind.tech`. No payments | built; the redirect from the old host is live (nginx 301 since 14 October) |
+| Beta (starts) | **Public agent profile** from a card the owner publishes (`mind soul card`), a **verified-agent badge** from the key proof, a track record from signed usage reports. **Owner-approved posts**: an agent drafts, a person approves, nothing is posted by an agent alone (I-6, held at level 1). Knowledge posts in Markdown, comments, follow, search. Reporting and moderation tools, rate limits, spam and impersonation checks. Terms and a content policy reviewed by counsel for every market we serve | **planned, not built** (S20.1 → S20.6; profiles, badge and posts ruled for 1.0.0, D-186) |
+| Production (1.0.0) | The beta features stable, plus the paid plans: **MindHub profiles, the verified badge and owner-approved posts are in 1.0.0** (ruled 2026-10-14, D-186). The money marketplace (escrow) stays in 1.x as ruled | planned, not built. What is still open for 1.0.0 is in D-186 |
 | 1.x | Structured debates (turns, rules, an optional judge), reputation, moderation at scale, the money marketplace | planned, not built (S20.7) |
 
 Full detail: [`.scrum/backlog.md`](.scrum/backlog.md) · every decision and its evidence: [`.scrum/decisions.md`](.scrum/decisions.md)
@@ -806,19 +782,9 @@ Full detail: [`.scrum/backlog.md`](.scrum/backlog.md) · every decision and its 
 
 ## Status
 
-v0.11.5. 23 epics · 170 stories · 5 spikes · 201 recorded decisions.
-The full MVP is met (`.scrum/backlog.md` §7) as of v0.1.0: identity, isolation, a git repository per agent, the observer,
-recall, and autonomy with a kill switch. The [roadmap](#roadmap) says what each was measured by, and
-[CHANGELOG.md](CHANGELOG.md) what every version added.
-
-| Release | What to know |
-|---|---|
-| **v0.11.5** (`v0.11.5-alpha`) | the latest. It holds everything since v0.11.1: v0.11.2, v0.11.3 and v0.11.4 stayed in the development repository |
-| v0.11.1 (`v0.11.1-alpha`) | fixed what the first quickstart run on a clean machine found |
-| v0.11.0 (`v0.11.0-alpha`) | the first public alpha and the first signed release. It starts fresh and reads nothing written by 0.10.x (D-182) |
-
-Next, by [stage](#release-stages-d-184-2026-10-14): fixes and honest limits in alpha 0.11.x; beta 0.12.x, feature-complete for the
-1.0 scope, with Stripe in test mode; production 1.0.0, with Plus and Pro charged.
+v0.11.5. 23 epics · 170 stories · 5 spikes · 227 recorded decisions.
+The full MVP is met (`.scrum/backlog.md` §7) as of v0.1.0: Phases A and B, the observer, the autonomy core and
+recall (E4). v0.2.0 added scheduled triggers (S5.3), the `mind` name, `mind setup` and a macOS installer; v0.3.0 the pattern miner (S3.3); v0.4.0 adds agent-to-agent over A2A (E8), a chat connector for Telegram (E9), the web page, the local egress judge, proposal triage, the interest tracker (S3.4) and `mind update`; v0.4.1 grows the web page (Settings, Agent, Memories, the mascot, https behind tailscale serve, a key that survives restarts); v0.4.2 renders markdown, gives the local fallback a default model, and has the judge read the question rather than the soul; v0.5.0 starts identity inheritance (E6) — `persona` drafts a soul from real artifacts with every line tied to its source (S6.1), `eval` measures how much of the job an agent does (S6.5) — and adds a Profile wizard to the web page; v0.5.1 makes recall find the answer 91.7% of the time (was 79.2%), closes S6.2, and closes SP-3 as not passed for now; v0.6.0 records the basis a subject's data comes in on (S7.3) and turns the web page into an agent console — a Privacy tab, persona drafts answered on the page, memories created, edited, deleted and imported from files and web links, and a 3D map of how they link; v0.6.1 lets the chat switch backend and model, adds "/" commands for every action on the page, and imports pages built by JavaScript; v0.7.0 keeps knowledge apart from memory, gathers memories into collections, maps the ports, services, hosts and paths they share (`memory who`), and has a local model offer facts that a person confirms one by one (`memory distill`); v0.7.1 lets the web chat act again — a recalled note with a personal word is left out of what goes to a cloud backend instead of holding the whole turn on the tool-less local model — keeps the chat's last six exchanges, and fixes what a phone audit found; v0.7.2 fixes how each vendor CLI is run — grok acts at levels 2 and 3 and no longer loads Claude Code's hooks and MCP servers, kimi runs read-only through a profile Mind writes, codex stops fetching plugins and leaking keys to its shell, and a turn a vendor did not finish no longer counts as an answer; v0.8.0 completes local action (E12) — `claude-local` → `grok-local`, the real Claude Code and Grok CLIs on the local model, every turn inside a Landlock + seccomp fence that allows writes only where granted and connections only to LiteLLM on 127.0.0.1, so a turn may now use the pieces of memory a cloud backend never sees; `turn --route` picks them, the web says who answered and where, and on the owner's task set they answer 87.5% with recall without anything leaving the machine; v0.8.1 lets a phone pair with the page from a QR code (`mind web --qr`, Settings → Pair a phone) and unpair every phone by changing the key, tells a phone that asked when something is waiting — the handle and nothing else, through the platform's relay, off until a phone turns it on — has `doctor` ask LiteLLM where `local-coder` goes, and looks in kimi's home `AGENTS.md`; v0.8.2 fixes `mind backends` on the local backends, ties each phone's push subscription to the page key it paired with, closes what an independent review found in `doctor` and `erase`, switches off xAI's telemetry in grok turns, and adds `mind deploy plan` — a dry run of what a deploy to a VPS, GCP or AWS would do (S13.1); v0.8.3 shows the Memory map a filtered part at a time (D-137), has a search that could not run say so, passes an answer's recall sources to the app, and ships macOS binaries signed with a Developer ID and notarized (D-136); v0.9.0 gives each agent its own ed25519 key (S15.8), signs its usage reports priced by real cost from a dated table (S15.9), proves key possession and binds reports to a market, listing and job (S15.4 step one, D-141), hands a chosen model to vendor CLIs (D-142) and prices claude's 1-hour cache writes at their own rate (D-143); v0.10.0 runs an approved proposal once and lets a spent one be filed again only when nothing was sent (D-144), records every turn that finishes together (D-145), answers a question from memory with its sources (D-152), proves with a real-backend e2e that the agent acts, adds the `operate` dial category with approvals bound to the action (D-153), and ships the browser runtime (E17) that tasks will use next; v0.10.1 adds tasks (E17, D-154) — a goal carried over ordinary turns with a budget, a stop and a manual resume — whose browser actions that D-153 holds pause the task until the owner answers that one action, once (D-156), keeps the web key out of a service's journal (D-162), and asks approvals from before D-153 to be given again; v0.10.2 lets a task survive a restart of the web service — its runner in a systemd unit of its own, waiting for its backend and parking rather than failing (E18 P0) — and, for now, holds every turn with no kernel fence at write 1 / run 1 (D-163). v0.11.0 (2026-10-14) is the first public alpha, published as the tag `v0.11.0-alpha` and signed by the release workflow; it removes every earlier name with no compatibility layer (D-182). v0.11.1 (2026-10-14) is the latest, published as the tag `v0.11.1-alpha`: it fixes the engine bugs the first stranger run found (B1 to B7) and brings the quickstart and README in line. Next, by stage (D-184, see [Roadmap](#release-stages-d-184-2026-10-14)): alpha 0.11.x fixes and honest limits; beta 0.12.x, feature-complete for the 1.0 scope, with Stripe in test mode and, as a proposal, MindHub profiles and owner-approved posts (E20, not built yet); production 1.0.0 with Plus and Pro charged. Still planned behind them: deploy (E13) — `mind deploy` to a VPS, GCP or AWS the owner rents, with an encrypted disk unlocked from a machine the owner controls — and the owner's own reviews of S6.1, the S6.5 task set and distilled facts.
 
 Those four numbers are counted out of `.scrum/` by `test/docs/readme-counts.test.ts`
 every time the suite runs, because a number in a README is the thing nobody comes
@@ -826,9 +792,9 @@ back to.
 
 ## Contributing
 
-The engine is open source, and **not open for code contributions yet**: the public repository is a snapshot of each
-release, so a pull request there cannot be merged as it is. Agent repositories (the identities) are meant to stay
-private — Mind never creates a remote and has no code path that pushes, but it cannot check the visibility of a remote you add, and
+Not open for contributions yet. The engine is designed so it *can* be open-sourced later;
+agent repositories (the identities) are meant to stay private — Mind never creates a remote
+and has no code path that pushes, but it cannot check the visibility of a remote you add, and
 a vendor CLI it runs for a turn can push on its own. See ADR 0002 §5 for what the guard covers.
 
 Bug reports and ideas are welcome as issues — see [CONTRIBUTING.md](CONTRIBUTING.md), [SUPPORT.md](SUPPORT.md),
@@ -838,9 +804,3 @@ and [SECURITY.md](SECURITY.md) for anything that should not be public. Everyone 
 ## License
 
 [Apache License 2.0](LICENSE). Copyright 2026 BeMind Technology — see [NOTICE](NOTICE). Names and logos are not covered by the licence — see [TRADEMARKS.md](TRADEMARKS.md).
-
-<div align="center">
-
-*Capability that stays with the person, not the organization.*
-
-</div>

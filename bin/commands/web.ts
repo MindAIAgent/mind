@@ -9,9 +9,10 @@ import { readMind } from "../../src/env.ts";
 import { chosenLanguage } from "../../src/lang.ts";
 import { reasonsIn } from "../../src/decide/sensitive-lang.ts";
 import { firedPath, nextDue, parseTriggers, readFired, triggersDirFor, TRIGGERS_FILE } from "../../src/decide/triggers.ts";
-import { proposalsDir, readProposals } from "../../src/decide/proposals.ts";
+import { proposalsDir, readProposals, taskBudgetText } from "../../src/decide/proposals.ts";
 import { readTriage, typesafeKey } from "../../src/decide/triage.ts";
 import { engineNotDumpable, notDumpableNote } from "../../src/exec/fence.ts";
+import { SCOPES, type Scope } from "../../src/exec/machine-scope.ts";
 import { engineCommand } from "../../src/guard/hooks.ts";
 import { query } from "../../src/ledger/store.ts";
 import { loadSoul } from "../../src/soul/load.ts";
@@ -24,12 +25,15 @@ import { ago, approvalLists, excerpt, inLanguage, levelSentence, operateSentence
 import { latestScreen, pendingApprovals, recentTasks } from "../../src/task/screen.ts";
 import { answerHeld } from "../../src/task/answer.ts";
 import { listTasks, tasksDir } from "../../src/task/store.ts";
+import { readSupervisorStatus } from "../../src/task/status.ts";
+import { readSupervisor } from "../../src/task/supervisor-state.ts";
 import { readFile as readFileText } from "node:fs/promises";
 import { backend as backendFor } from "../../src/exec/index.ts";
 import { fileHealth, healthPath } from "../../src/exec/health.ts";
 import { readMeasures } from "../../src/dispatch/measure.ts";
 import { parseRoster } from "../../src/fleet/roster.ts";
 import { fleetView, restBackend, stopBot, wakeBackend, type FleetIo } from "../../src/fleet/status.ts";
+import { answerGroup, fleetApprovals, liveApprovalsIo } from "../../src/fleet/approvals.ts";
 import { basisDirFor, readBasis, recordState } from "../../src/consent/basis.ts";
 import { listMemories, memoryGraph, readMemoryFile, whoMentions } from "../../src/web/memories.ts";
 import { keyPrint, loadOrCreateKey, replaceKey } from "../../src/web/key.ts";
@@ -56,7 +60,7 @@ import { decideDial, dialEnv } from "../dial.ts";
 import { bold, dim, ledgerEnv, parseArgs, report, usageError } from "../shared.ts";
 import { dirname, extname, join, resolve } from "node:path";
 
-const USAGE = "usage: mind web <dir> --subject <id> [--port <n>] [--host <addr>] [--name <host,…>] [--https] [--key-file <path>] [--qr] [--fleet <fleet.toml>] [--backend a,b] [--model <m> | --model <backend>=<m>,…]";
+const USAGE = "usage: mind web <dir> --subject <id> [--port <n>] [--host <addr>] [--name <host,…>] [--https] [--key-file <path>] [--qr] [--fleet <fleet.toml>] [--backend a,b] [--model <m> | --model <backend>=<m>,…] [--scope worktree|machine]";
 
 /** The default port: Mind's block in the dev band, beside the A2A default (30700). */
 export const WEB_PORT = 30701;
@@ -82,6 +86,8 @@ async function gather(dir: string, id: SubjectId, options: ReadonlyMap<string, s
         impact: proposal.impact,
         filed: ago(proposal.at, now),
         byAgent: (proposal as { filedBy?: string }).filedBy === "agent",
+        byPeer: proposal.filedBy === "peer" ? (proposal.fromPeer ?? null) : null,
+        task: proposal.action.kind === "task" ? taskBudgetText(proposal.action) : null,
         chips: triage === undefined ? [] : triageChips(triage),
       });
     }
@@ -310,6 +316,7 @@ async function gatherSettings(dir: string, id: SubjectId, options: ReadonlyMap<s
     stopped: verdict.effective.stopped,
     backends,
     defaultTurn: { backend: options.get("backend") ?? null, model: options.get("model") ?? null },
+    turnScope: options.get("scope") === "machine" ? "machine" : "worktree",
     chatUsers: chat.users.map((u) => ({ platform: u.platform, userId: u.userId, label: u.label, told: chat.contacted.includes(contactKey(u.platform, u.userId)), added: ago(u.addedAt, now) })),
     peers: peers.map((p) => ({ name: p.name, endpoint: p.endpoint, added: ago(p.addedAt, now) })),
     guards: { judge: judgeModelFor("cloud-turn", process.env), triage: (await typesafeKey(process.env)) !== undefined, needles: lexicon.needles.length },
@@ -337,6 +344,13 @@ export async function cmdWeb(argv: readonly string[]): Promise<number> {
   const port = Number(options.get("port") ?? String(WEB_PORT));
   if (!Number.isInteger(port) || port < 0 || port > 65535) return usageError(`${USAGE} — --port is a number`);
   const hostname = options.get("host") ?? "127.0.0.1";
+  // S22.8: the scope every turn from this page runs in. Refused once, here, rather than on every message — the
+  // same rule `mind turn` applies, so a page cannot be started in a scope no turn would accept.
+  const scopeRaw = options.get("scope");
+  if (scopeRaw !== undefined && !(SCOPES as readonly string[]).includes(scopeRaw)) {
+    return usageError(`${USAGE} — --scope must be ${SCOPES.join(" or ")}`);
+  }
+  const turnScope = scopeRaw as Scope | undefined;
   const turnFlags = ["backend", "model"].flatMap((name) => {
     const value = options.get(name);
     return value === undefined || value === "" ? [] : [`--${name}`, value];
@@ -387,11 +401,14 @@ export async function cmdWeb(argv: readonly string[]): Promise<number> {
         return { ok: out.code === 0 };
       },
     };
+    const approvalsIo = liveApprovalsIo(dialEnv); // S22.11 AC3
     fleet = {
       view: () => fleetView(bots, io, health, Date.now()),
       rest: async (backendId, minutes) => restBackend(bots, health, backendId, minutes, Date.now()),
       wake: async (backendId) => wakeBackend(bots, health, backendId),
       stop: (bot) => stopBot(bots, io, bot, Date.now()),
+      approvals: () => fleetApprovals(bots, approvalsIo),
+      answerGroup: (key, verdict) => answerGroup(bots, approvalsIo, key, verdict),
     };
     console.error(dim(`mind: the fleet page shows ${bots.length} bot(s) from ${fleetFile}`));
   }
@@ -426,8 +443,24 @@ export async function cmdWeb(argv: readonly string[]): Promise<number> {
       dir: absolute,
       subject: id,
       turnFlags,
+      ...(turnScope === undefined ? {} : { turnScope }),
       ...(fleet === undefined ? {} : { fleet }),
       state: () => gather(absolute, id, options),
+      // S18.7: the Always-on strip. In this process, from the same records `task list` reads — no child, so a page
+      // that refreshes every few seconds does not start a CLI each time. The backend probe is asked only when a
+      // queued task needs this machine's model (`guardFactsNow`), so an idle page costs a statfs at most.
+      supervisor: async () => {
+        const dirFor = await tasksDir(dialEnv(), id);
+        if (!dirFor.ok) throw new Error(dirFor.reason);
+        const { records } = await listTasks(dirFor.path, id);
+        const verdict = await decideDial(absolute, dialEnv(), id);
+        return await readSupervisorStatus(dirFor.path, { records }, {
+          tick: await readSupervisor(dirFor.path),
+          braked: verdict.effective.stopped,
+          env: dialEnv().env,
+          now: new Date(),
+        });
+      },
       settings: () => gatherSettings(absolute, id, options),
       models: () => gatherModels(options),
       agent: () => gatherAgent(absolute, id),

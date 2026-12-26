@@ -26,8 +26,11 @@ export interface A2ADeps {
   readonly agentName: string;
   readonly card: () => Promise<unknown>;
   readonly peers: () => Promise<readonly Peer[]>;
-  /** Ledger first, then the inbox. Throws if either cannot be written; the sender is then told. */
-  readonly deliver: (peer: Peer, message: Inbound) => Promise<void>;
+  /**
+   * Ledger first, then the inbox. Throws if either cannot be written; the sender is then told. What it returns is
+   * added to the sender's ack: what became of a task request the message carried (S18.10).
+   */
+  readonly deliver: (peer: Peer, message: Inbound) => Promise<string | void>;
   /** Told of a call nobody allowed, with no content, so the owner can see who knocked. */
   readonly refused?: (reason: string) => void;
 }
@@ -85,16 +88,18 @@ async function readBounded(req: Request, max: number): Promise<string | undefine
 
 export function a2aHandler(deps: A2ADeps, given: Partial<A2ALimits> = {}) {
   const limits: A2ALimits = { ...DEFAULT_LIMITS, ...given };
-  // Insertion order is age: a Set hands back the oldest key first, which is the one dropped at the bound.
-  const seen = new Set<string>();
-  const inFlight = new Map<string, Promise<void>>();
+  // Insertion order is age: a Map hands back the oldest key first, which is the one dropped at the bound. The value
+  // is the note the first delivery gave, so a retry is acked as the first one was.
+  const seen = new Map<string, string | undefined>();
+  const inFlight = new Map<string, Promise<string | undefined>>();
   const calls = new Map<string, number[]>();
   // Per peer, when each delivery of the last day began, oldest first. At most `perDay` long, and only for allowed peers.
   const taken = new Map<string, number[]>();
-  const remember = (key: string) => {
+  const remember = (key: string, note: string | undefined): string | undefined => {
     seen.delete(key);
-    seen.add(key);
-    while (seen.size > limits.seenMax) seen.delete(seen.values().next().value as string);
+    seen.set(key, note);
+    while (seen.size > limits.seenMax) seen.delete(seen.keys().next().value as string);
+    return note;
   };
   /** A peer past its minute's calls is told to wait; the list never holds more than the limit. */
   const tooFast = (peer: string): boolean => {
@@ -156,6 +161,7 @@ export function a2aHandler(deps: A2ADeps, given: Partial<A2ALimits> = {}) {
     if (!parsed.ok) return json(rpcError(parsed.id, parsed.code, parsed.error));
 
     const key = `${peer.name}\u0000${parsed.message.messageId}`;
+    let note = seen.get(key);
     if (!seen.has(key)) {
       // The same id arriving twice at once waits for the first one's outcome: delivered once, and a failure is
       // a failure for both, so the sender's retry is not lost to an ack that meant nothing.
@@ -166,7 +172,7 @@ export function a2aHandler(deps: A2ADeps, given: Partial<A2ALimits> = {}) {
         // Async so that a `deliver` that throws before it returns a promise gives the slot back too.
         const deliver = async () => deps.deliver(peer, parsed.message);
         pending = deliver().then(
-          () => remember(key),
+          (said) => remember(key, typeof said === "string" ? said : undefined),
           (error: unknown) => {
             giveBack(peer.name, taking.slot);
             throw error;
@@ -179,12 +185,12 @@ export function a2aHandler(deps: A2ADeps, given: Partial<A2ALimits> = {}) {
         );
       }
       try {
-        await pending;
+        note = await pending;
       } catch (error) {
         return json(rpcError(parsed.message.id, -32603, `not delivered: ${error instanceof Error ? error.message : String(error)}`));
       }
     }
-    return json(rpcResult(parsed.message.id, ackFor(parsed.message, deps.agentName)));
+    return json(rpcResult(parsed.message.id, ackFor(parsed.message, deps.agentName, note)));
   };
 }
 

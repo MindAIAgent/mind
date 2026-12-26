@@ -33,7 +33,7 @@
  */
 
 import { readdirSync, realpathSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { isInside, realish } from "./workdir.ts";
 
 export type Scope = "worktree" | "machine";
@@ -87,6 +87,12 @@ export function machinePlan(input: MachineInput): MachineVerdict {
   const holdsRed = (path: string): boolean => red.some((line) => isInside(line, path));
 
   let failure: string | undefined;
+  /**
+   * How many entries each walked directory holds. Granting one directory per child is why a big tree costs so much
+   * — an agent's own repository inside `/tmp`, say, pulls every sibling in — so the refusal names the directory the
+   * crossing grant came from, and the owner can move the repository or name that directory a red line.
+   */
+  const walked = new Map<string, number>();
   const walk = (path: string): void => {
     if (failure !== undefined) return;
     const real = input.real(path);
@@ -97,7 +103,14 @@ export function machinePlan(input: MachineInput): MachineVerdict {
     }
     if (!holdsRed(real)) {
       grants.push(real);
-      if (grants.length > MAX_GRANTS) failure = `more than ${MAX_GRANTS} directories would be granted`;
+      if (grants.length > MAX_GRANTS) {
+        const from = dirname(real);
+        const entries = walked.get(from);
+        failure =
+          entries === undefined
+            ? `more than ${MAX_GRANTS} directories would be granted`
+            : `more than ${MAX_GRANTS} directories would be granted (${from} holds ${entries} entries)`;
+      }
       return;
     }
     const entries = input.listDir(real);
@@ -107,6 +120,7 @@ export function machinePlan(input: MachineInput): MachineVerdict {
       failure = `${real} holds a red line and cannot be listed, so the rest of it cannot be granted safely`;
       return;
     }
+    walked.set(real, entries.length);
     for (const entry of [...entries].sort()) walk(join(real, entry));
   };
 

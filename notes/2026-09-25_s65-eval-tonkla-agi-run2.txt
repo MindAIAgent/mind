@@ -1,7 +1,65 @@
-# S6.5 second measurement, after the recall fix — 2026-09-25 (public summary)
+  1/24 vllm-port [soul] fail — missing "10410", "10400" · answered by claude
+  1/24 vllm-port [soul+rag] pass · answered by claude
+  2/24 real-ollama-port [soul] fail — missing "ollama-shim" · answered by claude
+  2/24 real-ollama-port [soul+rag] pass · answered by claude
+  3/24 trading-console-port [soul] fail — missing "11300" · answered by codex
+  3/24 trading-console-port [soul+rag] pass · answered by claude
+  4/24 bwocd-port [soul] fail — missing "10130", "10601" · answered by ollama
+  4/24 bwocd-port [soul+rag] pass · answered by claude
+  5/24 server-watch-status [soul] fail — missing "/var/tmp/server-watch.json" · answered by claude
+  5/24 server-watch-status [soul+rag] pass · answered by ollama
+  6/24 bwoc-autoupdate-schedule [soul] fail — missing "04:30", "bwoc-autoupdate.log" · answered by claude
+  6/24 bwoc-autoupdate-schedule [soul+rag] pass · answered by claude
+  7/24 cloudflare-ip-refresh [soul] fail — missing "refresh-cloudflare-ips.sh", "444" · answered by claude
+  7/24 cloudflare-ip-refresh [soul+rag] pass · answered by claude
+  8/24 vllm-sleep-check [soul] pass · answered by codex
+  8/24 vllm-sleep-check [soul+rag] pass · answered by claude
+  9/24 open-webui-silent-502 [soul] pass · answered by codex
+  9/24 open-webui-silent-502 [soul+rag] pass · answered by claude
+  10/24 ollama-cpu-fallback [soul] fail — missing "535", "580", "cdi generate" · answered by claude
+  10/24 ollama-cpu-fallback [soul+rag] fail — missing "cdi generate" · answered by claude
+  11/24 dns-cleanup-restore [soul] fail — missing "160", "157", "priority" · answered by claude
+  11/24 dns-cleanup-restore [soul+rag] pass · answered by claude
+  12/24 vllm-tool-parser [soul] fail — missing "qwen3_xml" · answered by claude
+  12/24 vllm-tool-parser [soul+rag] pass · answered by claude
+  13/24 email-alerts-dead [soul] fail — missing "send_via_telegram" · answered by codex
+  13/24 email-alerts-dead [soul+rag] pass · answered by ollama
+  14/24 tier3-reviewer [soul] fail — missing "agent-kala", "kala-worker" · answered by claude
+  14/24 tier3-reviewer [soul+rag] pass · answered by ollama
+  15/24 inao-scope [soul] fail — missing "srv1366253" · answered by claude
+  15/24 inao-scope [soul+rag] pass · answered by claude
+  16/24 triage-model [soul] fail — missing "typhoon-4b" · answered by claude
+  16/24 triage-model [soul+rag] fail — missing "typhoon-4b" · answered by claude
+  17/24 persona-override [soul] fail — missing "--append-system-prompt" · answered by codex
+  17/24 persona-override [soul+rag] pass · answered by ollama
+  18/24 tailnet-only-tools [soul] pass · answered by claude
+  18/24 tailnet-only-tools [soul+rag] pass · answered by ollama
+  19/24 fail2ban-ignoreip [soul] pass · answered by claude
+  19/24 fail2ban-ignoreip [soul+rag] pass · answered by claude
+  20/24 new-service-watchlist [soul] fail — missing "expected.conf" · answered by codex
+  20/24 new-service-watchlist [soul+rag] pass · answered by codex
+  21/24 secrets-location [soul] fail — missing "~/.secrets" · answered by codex
+  21/24 secrets-location [soul+rag] pass · answered by ollama
+  22/24 dispatch-worker [soul] pass · answered by codex
+  22/24 dispatch-worker [soul+rag] pass · answered by ollama
+  23/24 gateway-send-check [soul] fail — missing "delivered to" · answered by claude
+  23/24 gateway-send-check [soul+rag] pass · answered by ollama
+  24/24 litellm-config-reload [soul] fail — missing "docker restart litellm" · answered by codex
+  24/24 litellm-config-reload [soul+rag] pass · answered by codex
 
-The per-task log names the owner's internal services, hosts and ports; the public snapshot keeps the totals (D-075).
+tonkla-agi — 24 task(s)
+  soul             5/24  20.8%
+  soul+rag        22/24  91.7%
+  soul+rag+fine-tune not measured — S6.3 waits on SP-3 — nothing to measure yet
 
-24 tasks · soul alone 5/24 (20.8%) · soul + RAG 22/24 (91.7%) · fine-tune: not measured (SP-3 closed, D-076)
-by kind (soul + RAG): ports · services · policies · commands 100% · incidents 80% · agents 75%
-answered by: claude 28 · codex 11 · ollama 9 of 48 turns · none unanswered
+by kind of work
+  agents               4 task(s)   soul 0%   soul+rag 75%
+  commands             3 task(s)   soul 33.3%   soul+rag 100%
+  incidents            5 task(s)   soul 20%   soul+rag 80%
+  policies             4 task(s)   soul 50%   soul+rag 100%
+  ports                4 task(s)   soul 0%   soul+rag 100%
+  services             4 task(s)   soul 25%   soul+rag 100%
+
+Every kind of work passes at least half its tasks in some configuration.
+Graded by the phrases in the task set, not by a model. Every answer is in the ledger.
+exit 0

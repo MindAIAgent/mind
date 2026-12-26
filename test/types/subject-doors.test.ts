@@ -76,6 +76,8 @@ const MODULES: Readonly<Record<string, { doors: readonly string[]; downstream: R
       canonicalAction: "formats one action (D-153)",
       actionDigest: "hashes one action (D-153)",
       turnAction: "builds an action from one string (D-153)",
+      taskAction: "builds an action from one string and a budget (D-215)",
+      taskBudgetText: "formats one budget (D-215)",
       boundAction: "reads one record already read (D-153)",
     },
   },

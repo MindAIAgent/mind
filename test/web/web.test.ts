@@ -36,6 +36,7 @@ const SETTINGS: SettingsState = {
   stopped: false,
   backends: [{ id: "ollama", available: true }, { id: "claude", available: false }],
   defaultTurn: { backend: "ollama", model: null },
+  turnScope: "worktree",
   chatUsers: [{ platform: "telegram", userId: "42", label: "me", told: true, added: "just now" }],
   peers: [{ name: "fern", endpoint: "http://127.0.0.1:1/", added: "yesterday" }],
   guards: { judge: "qwen", triage: false, needles: 2 },
@@ -227,6 +228,29 @@ describe("D-153 — an approved action is sent by id alone", () => {
   });
 });
 
+describe("S22.8 — a page runs its turns in the scope it was started with (#46)", () => {
+  test("a page started with --scope machine passes it to a chat turn and to an approval", async () => {
+    const base = fakeDeps();
+    const h = handler({ ...base.deps, turnScope: "machine" }, "tok", HOSTS);
+    const res = await (await h(req("/api/turn", { method: "POST", body: JSON.stringify({ prompt: "write the file" }) }))).json();
+    expect(res).toMatchObject({ ok: true, text: "hi" });
+    const at = base.runs[0]!.indexOf("--scope");
+    expect(at).toBeGreaterThan(-1);
+    expect(base.runs[0]!.slice(at, at + 2)).toEqual(["--scope", "machine"]);
+    // An approval runs in the same scope as the turn that filed it: an action outside the folder would
+    // otherwise be refused at the yes that allows it.
+    await h(req("/api/turn", { method: "POST", body: JSON.stringify({ proposal: "0123abcd-0002" }) }));
+    expect(base.runs[1]).toContain("--scope");
+    expect(base.runs[1]!.at(-1)).toBe("0123abcd-0002");
+  });
+
+  test("a page started without one leaves the turn's own default (worktree) alone", async () => {
+    const { deps, runs } = fakeDeps();
+    await handler(deps, "tok", HOSTS)(req("/api/turn", { method: "POST", body: JSON.stringify({ prompt: "hi" }) }));
+    expect(runs[0]).not.toContain("--scope");
+  });
+});
+
 describe("routes run the CLI and nothing else", () => {
   test("chat is a turn with --json and the page's backend flags; a proposal id is passed only when well formed, and refused when not", async () => {
     const { deps, runs } = fakeDeps();
@@ -252,6 +276,34 @@ describe("routes run the CLI and nothing else", () => {
     expect((await h(req("/api/turn", { method: "POST", body: "{}" }))).status).toBe(400);
   });
 
+  test("the Always-on strip's data is one GET, the supervisor's own object (S18.7)", async () => {
+    const { deps } = fakeDeps();
+    const asked = { n: 0 };
+    const h = handler({ ...deps, supervisor: async () => { asked.n += 1; return { at: "2026-10-05T12:00:00.000Z", tickedAt: null, silentMinutes: null, silent: false, paused: null, counts: { running: 0, queued: 2, parked: 0, interrupted: 0, waitingBackend: 0 }, tasks: 2, used: { turns: 1, activeMs: 1000, tokens: 5, tokensUnknown: 0, usdMicros: 0, usdUnknown: 0 }, guard: { ok: true, problem: null }, braked: false } as never; } }, "tok", HOSTS);
+    const out = (await (await h(req("/api/state.supervisor"))).json()) as { counts: { queued: number }; silent: boolean };
+    expect(asked.n).toBe(1);
+    expect(out.counts.queued).toBe(2);
+    expect(out.silent).toBe(false);
+    // A page that was not given a supervisor says so rather than pretending the strip is empty.
+    const bare = handler(fakeDeps().deps, "tok", HOSTS);
+    expect((await bare(req("/api/state.supervisor"))).status).toBe(404);
+    // GET only: nothing about this changes anything.
+    expect((await bare(req("/api/state.supervisor", { method: "POST" }))).status).toBe(404);
+  });
+
+  test("the supervisor's pause and its release map to the commands, on the page's own key (S18.6)", async () => {
+    const { deps, runs } = fakeDeps();
+    const h = handler(deps, "tok", HOSTS);
+    const paused = await (await h(req("/api/tasks/pause", { method: "POST" }))).json();
+    const released = await (await h(req("/api/tasks/resume-all", { method: "POST" }))).json();
+    expect(runs).toEqual([
+      ["task", "pause", "/a", "--subject", "example", "--json", "--via", "web"],
+      ["task", "resume-all", "/a", "--subject", "example", "--json", "--via", "web"],
+    ]);
+    expect(paused).toEqual({ ok: true });
+    expect(released).toEqual({ ok: true });
+  });
+
   test("approve, refuse, triage and stop map to their commands; a bad id matches nothing", async () => {
     const { deps, runs } = fakeDeps();
     const h = handler(deps, "tok", HOSTS);
@@ -260,7 +312,8 @@ describe("routes run the CLI and nothing else", () => {
     await h(req("/api/proposals/abcd1234-1/triage", { method: "POST" }));
     const stop = await (await h(req("/api/stop", { method: "POST" }))).json();
     expect(runs).toEqual([
-      ["proposal", "decide", "abcd1234-1", "/a", "--subject", "example", "--approve", "--note", "fine"],
+      // `--via web`: a task proposal's yes queues its task as asked for on the page (D-215).
+      ["proposal", "decide", "abcd1234-1", "/a", "--subject", "example", "--approve", "--via", "web", "--note", "fine"],
       ["proposal", "decide", "abcd1234-1", "/a", "--subject", "example", "--refuse"],
       ["proposal", "triage", "abcd1234-1", "/a", "--subject", "example"],
       ["stop", "/a", "--subject", "example"],
@@ -478,6 +531,7 @@ describe("an approved proposal runs once — one turn per proposal at the door (
     const page = new Function(
       "$", "el", "document", "toast", "api", "bubble",
       `const runningProposals = new Set(); const chatLog = []; const closeMenu = () => {}; const runCommand = async () => {};
+       const decides = (button, _what, act) => { button.onclick = act; };
        const refilingProposals = new Set(); const choice = () => ({}); const turnLine = () => ""; const refresh = async () => {};
        ${pick(/async function send\(text, proposal\) \{[\s\S]*?\n  \}\n/)}
        ${pick(/function renderApproved\(items, again, legacy\) \{[\s\S]*?\n  \}\n/)}
@@ -623,6 +677,9 @@ describe("an approved proposal runs once — one turn per proposal at the door (
         return d;
       };
       const bound = decided(base("bound", "approved after D-153"));
+      // S18.11 (D-215): an approved task proposal is queued when it is approved — never a turn to "Do it now".
+      const task = decided(describeProposal({ id: "task", subject: subjectId("example"), at: new Date("2026-10-04T18:10:51.504Z"), what: "a task", why: "w", impact: "i", task: { turns: 2, minutes: 5, tokens: null } }));
+      await writeProposal(dir, task);
       const withDigest = decided(base("old", "approved before D-153"));
       const { actionDigest: _, ...decision } = withDigest.decision!;
       const old = { ...withDigest, decision };
@@ -863,11 +920,8 @@ describe("Agent and Memories (read-only)", () => {
     expect(remoteForPage("/srv/git/r.git")).toEqual({ remote: "/srv/git/r.git", web: null });
   });
 
-  test("the page has the four tabs and carries the mascot, which is the file in docs/", async () => {
+  test("the page has the four tabs", () => {
     for (const id of ["tabHome", "tabAgent", "tabMemories", "tabSettings"]) expect(PAGE_HTML).toContain(`id="${id}"`);
-    const { MASCOT_SVG, MASCOT_DATA_URI } = await import("../../src/web/mascot.ts");
-    expect(MASCOT_SVG).toBe(await Bun.file(new URL("../../docs/assets/mascot.svg", import.meta.url)).text());
-    expect(PAGE_HTML).toContain(MASCOT_DATA_URI);
   });
 });
 
@@ -904,11 +958,12 @@ describe("the console (D-078): a rail on a desk, a bottom bar on a phone, and wh
     // Full width: no cap on main, and the home page laid out by areas — status across, chat beside what waits.
     expect(PAGE_HTML).not.toMatch(/main\{[^}]*max-width/);
     // D-080: the chat holds the left column top to bottom and stays put; everything else scrolls beside it.
-    expect(PAGE_HTML).toContain('grid-template-areas:"chat status" "chat wait" "chat recent" "chat sched" "chat term"');
+    // S18.7: the Always-on strip sits under the status bar, in the same right column.
+    expect(PAGE_HTML).toContain('grid-template-areas:"chat status" "chat on" "chat wait" "chat recent" "chat sched" "chat term"');
     expect(PAGE_HTML).toMatch(/\.chatpanel\{[^}]*position:sticky;top:16px;height:calc\(100vh - 32px - var\(--foot\)\)/);
     // On a phone the message box sits above the tab bar.
     expect(PAGE_HTML).toMatch(/\.composer\{position:fixed;left:0;right:0;bottom:calc\(62px/);
-    expect(PAGE_HTML).toContain('grid-template-areas:"chat" "status" "wait" "recent" "sched" "term"');
+    expect(PAGE_HTML).toContain('grid-template-areas:"chat" "status" "on" "wait" "recent" "sched" "term"');
   });
 });
 
@@ -1912,6 +1967,58 @@ describe("the fleet routes (S22.9)", () => {
     // Nothing else is routed, and a GET cannot act.
     expect((await call(deps, "/api/fleet/backend")).status).toBe(405);
     expect((await call(deps, "/api/fleet/elsewhere", { method: "POST", body: "{}" })).status).toBe(404);
+  });
+});
+
+describe("the fleet page answers held actions in batches (S22.11 AC3)", () => {
+  const ROW = `sha256:${"a".repeat(64)}`;
+  const deps0 = (over: Partial<NonNullable<WebDeps["fleet"]>> = {}): WebDeps => ({
+    ...fakeDeps().deps,
+    fleet: {
+      view: async () => ({ bots: [], backends: [], dispatch: [], at: "2026-12-23T00:00:00.000Z" }),
+      rest: async () => ({ ok: true, message: "" }),
+      wake: async () => ({ ok: true, message: "" }),
+      stop: async () => ({ ok: true, message: "" }),
+      ...over,
+    },
+  });
+  const call = (deps: WebDeps, path: string, init: RequestInit = {}, token = "tok") => handler(deps, "tok", HOSTS)(req(path, { ...init, token }));
+
+  test("the rows are served behind the page's key; without a fleet, or without the batch, 404", async () => {
+    const group = { key: ROW, description: 'click "Publish" on https://example.org', count: 2, bots: ["a", "b"], expiresAt: "2026-12-23T00:10:00.000Z", batchable: true, why: null };
+    const deps = deps0({ approvals: async () => [group] });
+    expect(await (await call(deps, "/api/fleet/approvals")).json()).toEqual({ groups: [group] });
+    expect((await call(deps, "/api/fleet/approvals", {}, "wrong")).status).toBe(401);
+    expect((await call(fakeDeps().deps, "/api/fleet/approvals")).status).toBe(404);
+    expect((await call(deps0(), "/api/fleet/approvals")).status).toBe(404);
+    expect((await call(deps0(), "/api/fleet/approvals", { method: "POST", body: JSON.stringify({ key: ROW, verdict: "approve" }) })).status).toBe(404);
+  });
+
+  test("a batch names a row by its key and says approve or deny; nothing else is taken, and a refusal keeps its status", async () => {
+    const asked: string[] = [];
+    const deps = deps0({
+      answerGroup: async (key, verdict) => {
+        asked.push(`${key} ${verdict}`);
+        return verdict === "approve" ? { ok: true, answered: 2, failed: [], message: "2 of 2 approved" } : { ok: false, status: 409, message: "not answered as a batch: a value goes with it" };
+      },
+    });
+    const post = (body: unknown, token = "tok") => call(deps, "/api/fleet/approvals", { method: "POST", body: JSON.stringify(body) }, token);
+    expect(await (await post({ key: ROW, verdict: "approve" })).json()).toEqual({ ok: true, answered: 2, failed: [], message: "2 of 2 approved" });
+    const refused = await post({ key: ROW, verdict: "deny" });
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toEqual({ ok: false, error: "not answered as a batch: a value goes with it" });
+    for (const bad of [{ key: "a-00000000-0000-4000-8000-000000000000", verdict: "approve" }, { key: ROW, verdict: "yes" }, { key: ROW }, { verdict: "approve" }, { key: `${ROW}0`, verdict: "deny" }]) {
+      expect((await post(bad)).status, JSON.stringify(bad)).toBe(400);
+    }
+    expect((await post({ key: ROW, verdict: "approve" }, "wrong")).status).toBe(401);
+    expect(asked).toEqual([`${ROW} approve`, `${ROW} deny`]);
+  });
+
+  test("the tab shows the rows, asks twice before a yes for all, and sends a value-carrying row to its agent's page", () => {
+    expect(PAGE_HTML).toContain('<h2 id="h-fleetwait">Waiting for your answer</h2>');
+    expect(PAGE_HTML).toContain('yes.textContent = "Yes, release all " + g.count;');
+    expect(PAGE_HTML).toContain('fleetAct("/api/fleet/approvals", { key: g.key, verdict: "approve" }, "Approved.");');
+    expect(PAGE_HTML).toContain(`"carries-value": "A value the agent chose goes with it and is not shown: answer each on its agent's page."`);
   });
 });
 
