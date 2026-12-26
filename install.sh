@@ -112,7 +112,7 @@ main() {
   API="${MIND_API_URL:-https://api.github.com/repos/$REPO/releases}"
   [ -n "${MIND_INSTALL_DIR:-}" ] || [ -n "${HOME:-}" ] || die "HOME is not set; set MIND_INSTALL_DIR"
   DIR="${MIND_INSTALL_DIR:-${HOME:-}/.local/bin}"
-  IDENTITY="${MIND_COSIGN_IDENTITY:-^https://github.com/MindAIAgent/mind(-dev)?/\\.github/workflows/release\\.yml@refs/tags/v.*\$}"
+  IDENTITY="${MIND_COSIGN_IDENTITY:-^https://github.com/(bemindlabs|MindAIAgent)/mind(-dev)?/\\.github/workflows/release\\.yml@refs/tags/v.*\$}"
   ISSUER="https://token.actions.githubusercontent.com"
 
   if [ "$(id -u)" = 0 ] && [ "${MIND_ALLOW_ROOT:-0}" != 1 ]; then

@@ -50,7 +50,7 @@ export const COSIGN_IDENTITY_ENV = "MIND_COSIGN_IDENTITY";
  * The workflow identity that signs SHA256SUMS: the release workflow of the public repo or its private source, on a
  * `v*` tag. OWNER-TBD (REL-COSIGN, D-173 item 6): this is `install.sh`'s default, taken as it stands.
  */
-export const DEFAULT_COSIGN_IDENTITY = String.raw`^https://github.com/bemindlabs/mind(-dev)?/\.github/workflows/release\.yml@refs/tags/v.*$`;
+export const DEFAULT_COSIGN_IDENTITY = String.raw`^https://github.com/(bemindlabs|MindAIAgent)/mind(-dev)?/\.github/workflows/release\.yml@refs/tags/v.*$`;
 
 /** Who issued the certificate: GitHub's OIDC provider for Actions. The same in `install.sh`. */
 export const COSIGN_ISSUER = "https://token.actions.githubusercontent.com";
