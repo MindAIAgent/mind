@@ -204,7 +204,8 @@ describe("mind erase", () => {
     await Bun.write(join(agent, "memory", "a.md"), "# A\n\nhello\n");
     const indexed = await run(home, ["memory", "index", agent, "--subject", SUBJECT]);
     expect(indexed.code, indexed.stderr).toBe(0);
-    expect(indexed.stdout).toContain("not built — Unable to connect");
+    // The runtime words a refused connection: Bun 1.4.2 "Unable to connect. …", 1.4.4 "ECONNREFUSED: Unable to connect. …".
+    expect(indexed.stdout).toMatch(/not built — (ECONNREFUSED: )?Unable to connect/);
     expect(await Bun.file(join(home, "state", "mind", "rag", SUBJECT, "collection.json")).exists()).toBe(false);
 
     const dry = await run(home, ["erase", SUBJECT, "--agent", agent, "--by", "a reviewer"]);

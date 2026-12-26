@@ -184,7 +184,27 @@ export const REFILE_SCHEMA = "mind/proposal-refile@1";
  * browser layer (E17 S17.7–S17.9) adds its own kinds — a step on an origin —
  * and they are bound and spent the same way.
  */
-export type ProposalAction = { readonly kind: "turn"; readonly prompt: string };
+export type ProposalAction =
+  | { readonly kind: "turn"; readonly prompt: string }
+  /**
+   * S18.11 (D-215): a task to queue — its goal, which is the proposal's `what` word for word, and the budget it
+   * would run with. Flat, so {@link canonicalAction}'s key sort covers every field and the yes is bound to the
+   * budget as much as to the goal.
+   */
+  | {
+      readonly kind: "task";
+      readonly goal: string;
+      readonly turns: number;
+      readonly minutes: number;
+      readonly tokens: number | null;
+    };
+
+/** The budget a task proposal asks for: what `mind task new --budget-*` would be given. */
+export interface TaskBudgetAsked {
+  readonly turns: number;
+  readonly minutes: number;
+  readonly tokens: number | null;
+}
 
 /** Prefix of every action digest, so a digest says which hash it is. */
 export const ACTION_DIGEST_PREFIX = "sha256:";
@@ -210,6 +230,17 @@ export function actionDigest(action: ProposalAction): string {
 export function turnAction(what: string): ProposalAction {
   return { kind: "turn", prompt: what };
 }
+
+/** Said wherever a turn is asked to spend a task's approval (D-215). */
+export const TASK_NOT_TURN = "This approval is for queuing a task, not for one turn: a turn may not spend it on a prompt.";
+
+/** The action a task proposal pays for: its `what`, as the goal, with the budget it asked for (D-215). */
+export function taskAction(what: string, budget: TaskBudgetAsked): ProposalAction {
+  return { kind: "task", goal: what, turns: budget.turns, minutes: budget.minutes, tokens: budget.tokens };
+}
+
+/** A whole number above zero that JSON keeps exactly. */
+const countable = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 
 /** The machine facts this store may see — all of them arguments, as ever. */
 export type ProposalEnv = PersonalEnv;
@@ -305,13 +336,19 @@ export interface Proposal {
    */
   readonly refiledAs?: string;
   /**
-   * Who wrote it: a person at `proposal new`, or the agent in a level-1 turn
-   * (D-045). A record from before the field existed was filed by a person.
+   * Who wrote it: a person at `proposal new`, the agent in a level-1 turn
+   * (D-045), or an allowed A2A peer asking for a task (S18.10, D-216). A record
+   * from before the field existed was filed by a person.
    */
-  readonly filedBy: "person" | "agent";
+  readonly filedBy: "person" | "agent" | "peer";
   /** The turn whose answer it came out of, when the agent filed it. */
   readonly fromTurn: string | null;
+  /** The peer that asked, when a peer filed it: its name in the peer list, which a person set. */
+  readonly fromPeer?: string;
 }
+
+/** A peer's name as the peer list allows it (`src/a2a/peers.ts`). */
+const PEER_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
 /**
  * The comparison key: NFC, trimmed, inner whitespace collapsed, lower-cased.
@@ -341,13 +378,16 @@ export interface NewProposal {
   readonly impact: string;
   readonly supersedes?: string | null;
   readonly changed?: string | null;
-  readonly filedBy?: "person" | "agent";
+  readonly filedBy?: "person" | "agent" | "peer";
   readonly fromTurn?: string | null;
+  readonly fromPeer?: string;
+  /** S18.11: a proposal to queue a task with this budget, rather than to run one turn. */
+  readonly task?: TaskBudgetAsked;
 }
 
 /** A proposal record, before it has been anywhere near a disk. */
 export function describeProposal(options: NewProposal): Proposal {
-  const action = turnAction(options.what);
+  const action = options.task === undefined ? turnAction(options.what) : taskAction(options.what, options.task);
   return {
     schema: PROPOSAL_SCHEMA,
     id: options.id,
@@ -366,6 +406,7 @@ export function describeProposal(options: NewProposal): Proposal {
     usedAt: null,
     filedBy: options.filedBy ?? "person",
     fromTurn: options.fromTurn ?? null,
+    ...(options.filedBy === "peer" && options.fromPeer !== undefined ? { fromPeer: options.fromPeer } : {}),
   };
 }
 
@@ -491,6 +532,16 @@ function asAction(raw: unknown, what: string): ProposalAction | string {
   if (raw === undefined) return turnAction(what);
   if (typeof raw !== "object" || raw === null) return "action is not an object";
   const fields = raw as Record<string, unknown>;
+  if (fields["kind"] === "task") {
+    // The same rule as a turn's: the goal a person approves is the goal that is queued, word for word.
+    const extra = Object.keys(fields).filter((key) => !["kind", "goal", "turns", "minutes", "tokens"].includes(key));
+    if (extra.length > 0) return `action has fields this version does not know: ${extra.join(", ")}`;
+    if (fields["goal"] !== what) return "action.goal is not the proposal's what — what is approved is what is queued, word for word";
+    const { turns, minutes, tokens } = fields;
+    if (!countable(turns) || !countable(minutes)) return "action's budget needs whole turns and minutes above zero";
+    if (tokens !== null && !countable(tokens)) return "action's token budget is a whole number above zero, or null for none";
+    return taskAction(what, { turns, minutes, tokens });
+  }
   if (fields["kind"] !== "turn") return `action kind ${JSON.stringify(fields["kind"])} is not one this version runs`;
   const extra = Object.keys(fields).filter((key) => key !== "kind" && key !== "prompt");
   if (extra.length > 0) return `action has fields this version does not know: ${extra.join(", ")}`;
@@ -518,6 +569,9 @@ export function asProposal(value: unknown): Proposal | string {
   if (!isProposalId(id)) return `id ${JSON.stringify(id.slice(0, 80))} is not one plain file name`;
   if (typeof subject !== "string" || subject === "") return "subject is missing";
   if (typeof what !== "string" || what === "") return "what is missing";
+  // A peer's request names the peer, or it is not one: the page says who asked, and "asked by nobody" is not a reading.
+  const fromPeer = raw["fromPeer"];
+  if (raw["filedBy"] === "peer" && (typeof fromPeer !== "string" || !PEER_NAME.test(fromPeer))) return "filed by a peer, but which peer is missing";
   const action = asAction(raw["action"], what);
   if (typeof action === "string") return action;
 
@@ -546,8 +600,9 @@ export function asProposal(value: unknown): Proposal | string {
     usedByTurn: orNull("usedByTurn"),
     usedAt: orNull("usedAt"),
     ...(raw["sentNothing"] === true ? { sentNothing: true as const } : {}),
-    filedBy: raw["filedBy"] === "agent" ? "agent" : "person",
+    filedBy: raw["filedBy"] === "agent" ? "agent" : raw["filedBy"] === "peer" ? "peer" : "person",
     fromTurn: orNull("fromTurn"),
+    ...(raw["filedBy"] === "peer" ? { fromPeer: fromPeer as string } : {}),
   };
 }
 
@@ -1089,6 +1144,12 @@ export function proposalLine(proposal: Proposal): string {
       : proposal.usedByTurn === null
         ? proposal.decision.outcome
         : `${proposal.decision.outcome}, spent${proposal.sentNothing === true ? " (sent nothing)" : ""}`;
-  const by = proposal.filedBy === "agent" ? "  (filed by the agent)" : "";
-  return `${proposal.id}  ${proposal.at}  ${state.padEnd(16)}  ${proposal.what}${by}`;
+  const by = proposal.filedBy === "agent" ? "  (filed by the agent)" : proposal.filedBy === "peer" ? `  (asked by ${proposal.fromPeer} over A2A)` : "";
+  const task = proposal.action.kind === "task" ? `  [task: ${taskBudgetText(proposal.action)}]` : "";
+  return `${proposal.id}  ${proposal.at}  ${state.padEnd(16)}  ${proposal.what}${task}${by}`;
+}
+
+/** A task proposal's budget in a few words, the same everywhere it is shown. */
+export function taskBudgetText(budget: TaskBudgetAsked): string {
+  return `up to ${budget.turns} turns, ${budget.minutes} min${budget.tokens === null ? "" : `, ${budget.tokens} tokens`}`;
 }

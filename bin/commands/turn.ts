@@ -29,11 +29,13 @@ import { pendingAnywhere } from "../../src/task/screen.ts";
 import { fileHealth, healthPath } from "../../src/exec/health.ts";
 import { RecordingExec, canAppend, modelOfTurn, type RecordingOptions } from "../../src/ledger/index.ts";
 import { loadPrices } from "../../src/pricing/table.ts";
+import type { Charge } from "../../src/pricing/cost.ts";
 import { printable } from "../../src/identity/shapes.ts";
 import {
   AUTONOMY_FILE,
   PROPOSE_INSTRUCTION,
   SPENT_DIR,
+  TASK_NOT_TURN,
   blockingProposal,
   boundAction,
   claimApproval,
@@ -201,6 +203,12 @@ async function approvalFor(
     if (!bound.ok || (boundTo !== undefined && bound.digest !== boundTo)) {
       console.error(`mind: nothing was sent, and the approval is not spent — ${proposalLine(stored.proposal)}`);
       console.error(`  ${bound.ok ? "the record changed while this turn was getting ready; run it again to read it afresh." : bound.reason}`);
+      return { ok: false, code: DIAL_REFUSED };
+    }
+    if (bound.action.kind !== "turn") {
+      // S18.11 (D-215): this yes queues a task; a turn may not spend it on a prompt.
+      console.error(`mind: nothing was sent, and the approval is not spent — ${proposalLine(stored.proposal)}`);
+      console.error(`  ${TASK_NOT_TURN} \`mind task new <dir> --subject ${subject} --proposal ${id}\` queues it.`);
       return { ok: false, code: DIAL_REFUSED };
     }
     if (claimFor === undefined) return { ok: true, stored, proposal: stored.proposal };
@@ -554,8 +562,8 @@ async function turnOnce(argv: readonly string[], took: Took): Promise<number> {
     // D-153 — the turn runs exactly the approved action. Its prompt comes from the record, never from the
     // caller; a caller who sent one as well is refused unless it is that action, word for word.
     const bound = boundAction(asked.proposal);
-    // approvalFor has already refused a record whose binding fails; this narrows the type.
-    if (!bound.ok) return DIAL_REFUSED;
+    // approvalFor has already refused a record whose binding fails, or that queues a task; this narrows the type.
+    if (!bound.ok || bound.action.kind !== "turn") return DIAL_REFUSED;
     if (given !== undefined && given !== bound.action.prompt) {
       console.error(`mind: nothing was sent, and the approval is not spent — the prompt is not the approved action.`);
       console.error(`  approved (${bound.digest.slice(0, 19)}…): ${JSON.stringify(bound.action.prompt.slice(0, 200))}`);
@@ -748,6 +756,9 @@ async function turnOnce(argv: readonly string[], took: Took): Promise<number> {
   const writeFailures: Error[] = [];
   const turnId = crypto.randomUUID();
   const lineIds: string[] = [];
+  // S18.5 (AO-6): the charge of the line that answered, told by the recorder as it writes it — so `--json` says
+  // what this turn was priced at without anything reading the ledger back.
+  const charge: { last: Charge | null } = { last: null };
   // S15.9 — the price tables in force as this turn begins. An owner's file that
   // cannot be used is said here, once, and every line of this turn is recorded
   // as not charged rather than priced at a default the owner meant to replace.
@@ -780,6 +791,11 @@ async function turnOnce(argv: readonly string[], took: Took): Promise<number> {
     // from the soul alone: recall changes per turn, and a hash that moved with
     // it would stop naming which soul was worn (D-039).
     soulSha: sha256(soulText),
+    // S18.5: one call per line written; the last is the backend that answered (or the last one tried), the same
+    // line `entry` names.
+    onCharge: (written) => {
+      charge.last = written;
+    },
     onWriteFailure: (error) => writeFailures.push(error),
   };
 
@@ -968,6 +984,11 @@ async function turnOnce(argv: readonly string[], took: Took): Promise<number> {
           turn: turnId,
           // The ledger line that holds this turn's answer — the id `recent` and `/api/turn-detail` use. Null when no line was written.
           entry: lineIds.at(-1) ?? null,
+          // S18.5 (AO-6): what the tables in force charged this turn — the same numbers its ledger line carries, and
+          // `not_charged` saying why when there are none. A task's runner adds `cost.usd_micros` to the task's
+          // spend and counts a null as a step with no price, never as 0.
+          cost: charge.last === null ? null : charge.last.cost,
+          not_charged: charge.last === null ? null : charge.last.not_charged,
           task: task?.id ?? null,
           route: routeLine(result),
           // S12.4 — who handled this turn, so a caller (the web page) can say it

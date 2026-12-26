@@ -28,7 +28,9 @@ function answer(text: string, overrides: Partial<StepTurn> = {}): StepTurn {
 async function setup(record: TaskRecord, script: (prompt: string) => StepTurn | Promise<StepTurn>, ready: () => BackendState, more: Partial<RunnerDeps> = {}) {
   const box = await tempHome(scratch);
   await createTask(box.tasks, record);
-  const clock = { ms: Date.parse("2026-10-06T12:00:00Z") };
+  // S18.5: a task's deadline is wall clock from its creation, so the clock this test moves starts just after the
+  // record was made rather than on a date of its own: two hours in, well inside the default 24.
+  const clock = { ms: Date.parse(record.createdAt) + 2 * 3_600_000 };
   const statuses: string[] = [];
   const probes = { n: 0 };
   const deps: RunnerDeps = {
@@ -331,5 +333,7 @@ describe("every backend of the chain resting (S22.10)", () => {
 
 /** The clock `setup` starts every test on, so a test can name "now plus five hours" before the runner exists. */
 function clock0(): number {
-  return Date.parse("2026-10-06T12:00:00Z");
+  // S18.5: two hours after the fixture task was made — the deadline is wall clock from its creation, so a clock of
+  // this test's own would put the task past the default 24 hours before its first step.
+  return Date.parse(aTask().createdAt) + 2 * 3_600_000;
 }

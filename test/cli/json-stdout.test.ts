@@ -209,6 +209,14 @@ const ROWS: readonly Row[] = [
     build: async () => ["worn", "--json"],
   },
   {
+    file: "workdir.ts",
+    id: "workdir check --json",
+    code: 1,
+    stdout: "document",
+    // A folder that is the agent's own repository is refused, which is a document with a reason in it.
+    build: async () => ["workdir", "check", SOUL, "--agent", SOUL, "--json"],
+  },
+  {
     file: "soul.ts",
     id: "soul verify --json",
     code: 1,
@@ -421,6 +429,51 @@ const ROWS: readonly Row[] = [
     code: 2,
     stdout: "empty",
     build: async () => ["key", "prove", SOUL, "--subject", SUBJECT, "--market", "https://market.example/", "--listing", "ts-reviewer", "--nonce", "A".repeat(43), "--json"],
+  },
+  {
+    file: "comment.ts",
+    id: "comment draft --json",
+    code: 0,
+    stdout: "document",
+    // The signed draft alone (D-205); what a person reads — the place, the digest, the words as kept — is on stderr.
+    build: async (box) => {
+      await setup(box, ["key", SOUL, "--subject", SUBJECT]);
+      return ["comment", "draft", SOUL, "--subject", SUBJECT, "--market", "https://market.example", "--listing", "ts-reviewer", "--on", "agent", "--target", "sql-helper", "--body", "Kind and exact.", "--json"];
+    },
+  },
+  {
+    file: "post.ts",
+    id: "post draft --json",
+    code: 0,
+    stdout: "document",
+    // The signed draft alone (D-209); what a person reads — the place, the digest, the words — is on stderr.
+    build: async (box) => {
+      await setup(box, ["key", SOUL, "--subject", SUBJECT]);
+      return ["post", "draft", SOUL, "--subject", SUBJECT, "--market", "https://market.example", "--listing", "ts-reviewer", "--body", "Reviewed three pull requests.", "--json"];
+    },
+  },
+  {
+    file: "post.ts",
+    id: "post draft --json with no key to sign with",
+    // Nothing on stdout: a draft is never signed with a key made for it, and there is none.
+    code: 1,
+    stdout: "empty",
+    build: async () => ["post", "draft", SOUL, "--subject", SUBJECT, "--market", "https://market.example", "--listing", "ts-reviewer", "--body", "Reviewed three pull requests.", "--json"],
+  },
+  {
+    file: "comment.ts",
+    id: "comment draft --json with no key to sign with",
+    // Nothing on stdout: a draft is never signed with a key made for it, and there is none.
+    code: 1,
+    stdout: "empty",
+    build: async () => ["comment", "draft", SOUL, "--subject", SUBJECT, "--market", "https://market.example", "--listing", "ts-reviewer", "--on", "agent", "--target", "sql-helper", "--body", "Kind and exact.", "--json"],
+  },
+  {
+    file: "comment.ts",
+    id: "comment draft --json with words a comment cannot hold",
+    code: 2,
+    stdout: "empty",
+    build: async () => ["comment", "draft", SOUL, "--subject", SUBJECT, "--market", "https://market.example", "--listing", "ts-reviewer", "--on", "agent", "--target", "sql-helper", "--body", "   ", "--json"],
   },
   {
     file: "task.ts",

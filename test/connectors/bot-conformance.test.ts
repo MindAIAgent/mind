@@ -65,12 +65,13 @@ describe("no vendor in the bridge", () => {
   test("the bridge's own files and its test support hold no URL but loopback", async () => {
     const root = resolve(import.meta.dir, "..", "..");
     const files = [
-      ...(await readdir(join(root, "src", "connectors"))).filter((name) => /^(bot|bot-.+|grokbot|dot|muse)\.ts$/.test(name)).map((name) => join(root, "src", "connectors", name)),
+      ...(await readdir(join(root, "src", "connectors"))).filter((name) => /^(bot|bot-.+|grokbot|claudeduet|dot|muse)\.ts$/.test(name)).map((name) => join(root, "src", "connectors", name)),
       join(root, "test", "support", "fake-bot-server.ts"),
       join(root, "test", "support", "loopback-bot.ts"),
       join(root, "test", "support", "bot-conformance.ts"),
     ];
     expect(files.length).toBeGreaterThanOrEqual(4);
+    expect(files.some((file) => file.endsWith(join("src", "connectors", "claudeduet.ts")))).toBe(true);
     for (const file of files) {
       expect(strip(await readFile(file, "utf8")), file).not.toMatch(QUOTED_REMOTE_URL);
     }

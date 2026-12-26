@@ -17,3 +17,6 @@ export * from "./backend-ready.ts";
 export * from "./term.ts";
 export * from "./rest.ts";
 export * from "./tick.ts";
+export * from "./pause.ts";
+export * from "./status.ts";
+export * from "./from-proposal.ts";

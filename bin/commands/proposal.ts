@@ -39,6 +39,7 @@
  * different hat.
  */
 
+import { resolve } from "node:path";
 import {
   blockingProposal,
   claimRefile,
@@ -62,6 +63,7 @@ import {
   type StoredProposal,
 } from "../../src/decide/index.ts";
 import { loadSoul } from "../../src/soul/index.ts";
+import { askedBudget, liveQueueIo, queueProposal, tasksDir } from "../../src/task/index.ts";
 import { subjectId, type SubjectId } from "../../src/types.ts";
 import { readTriage, triageLabel, TRIAGE_NOTE } from "../../src/decide/triage.ts";
 import { DIAL_REFUSED, dialEnv, whoIsSetting } from "../dial.ts";
@@ -71,7 +73,7 @@ import { ERR, OUT, parseArgs, report, usageError, type Sink } from "../shared.ts
 const PROPOSAL_USAGE =
   "usage: mind proposal new <dir> --subject <id>\n" +
   "                          (--what <text> --why <text> --impact <text> | --from <path|->)\n" +
-  "                          [--changed <text>]\n" +
+  "                          [--changed <text>] [--task [--budget-turns <n>] [--budget-minutes <n>] [--budget-tokens <n>]]\n" +
   "       mind proposal new <dir> --subject <id> --refile <proposal-id>\n" +
   "       mind proposal decide <proposal-id> <dir> --subject <id> (--approve | --refuse) [--note <text>]\n" +
   "       mind proposal list <dir> --subject <id> [--json]\n" +
@@ -86,7 +88,7 @@ const PROPOSAL_USAGE =
  * because without them `--approve --note "…"` would read as `approve="--note"`
  * and the note would vanish from a record about somebody's decision.
  */
-export const PROPOSAL_BOOLEANS: readonly string[] = ["json", "approve", "refuse"];
+export const PROPOSAL_BOOLEANS: readonly string[] = ["json", "approve", "refuse", "task"];
 
 /**
  * Exit code for a proposal this subject has already been refused, or has
@@ -309,9 +311,14 @@ async function cmdNew(argv: readonly string[]): Promise<number> {
   if (!place.ok) return place.code;
 
   const refile = options.get("refile");
-  if (refile !== undefined && (refile === "" || ["what", "why", "impact", "from", "changed"].some((key) => options.has(key)))) {
-    return usageError("--refile takes the id of an approved proposal, and its text comes from that record — pass no --what, --why, --impact, --from or --changed");
+  if (refile !== undefined && (refile === "" || ["what", "why", "impact", "from", "changed", "task"].some((key) => options.has(key)))) {
+    return usageError("--refile takes the id of an approved proposal, and its text comes from that record — pass no --what, --why, --impact, --from, --changed or --task");
   }
+  // S18.11 (D-215): a proposal to queue a task, with the budget it asks for — bound into its action like the goal.
+  const budgetGiven = ["budget-turns", "budget-minutes", "budget-tokens"].some((key) => options.has(key));
+  if (budgetGiven && !options.has("task")) return usageError("--budget-turns, --budget-minutes and --budget-tokens go with --task");
+  const asked = options.has("task") ? askedBudget((name) => options.get(`budget-${name}`)) : undefined;
+  if (typeof asked === "string") return usageError(asked);
   const typed = refile === undefined ? await textsFrom(options) : undefined;
   if (typed !== undefined && !typed.ok) return typed.code;
 
@@ -362,8 +369,10 @@ async function cmdNew(argv: readonly string[]): Promise<number> {
     impact: texts.impact,
     supersedes: refile !== undefined ? refile : (blocking?.id ?? null),
     changed: texts.changed,
+    // A refile asks the same thing again, a task with its budget included.
+    ...(asked !== undefined ? { task: asked } : from?.proposal.action.kind === "task" ? { task: from.proposal.action } : {}),
     // Who first filed it, carried over: a refile is the same words asked again, not a person's new ones.
-    ...(from === undefined ? {} : { filedBy: from.proposal.filedBy, fromTurn: from.proposal.fromTurn }),
+    ...(from === undefined ? {} : { filedBy: from.proposal.filedBy, fromTurn: from.proposal.fromTurn, ...(from.proposal.fromPeer === undefined ? {} : { fromPeer: from.proposal.fromPeer }) }),
   });
 
   // D-144 follow-up — a refile is claimed before its record is written, so of any number of processes filing the
@@ -480,7 +489,21 @@ async function cmdDecide(argv: readonly string[]): Promise<number> {
   }
 
   OUT.line(`${decided.id} ${decision.outcome} by ${decision.by} at ${decision.at}`);
-  if (decision.outcome === "approved") {
+  // Said after the refusals, last: the page and the apps show the last lines of stderr (`said()`), and the queue's
+  // outcome — which task, or why none — is the line they must not lose (D-215 follow-up).
+  const last: string[] = [];
+  if (decision.outcome === "approved" && decided.action.kind === "task") {
+    // S18.11 (D-215): the yes queues its task now, once — claimed like a turn's (D-144).
+    const tasks = await tasksDir(dialEnv(), place.subject);
+    const queued = tasks.ok
+      ? await queueProposal({ path: stored.path, proposal: decided }, { subject: place.subject, dir: resolve(place.dir), via: options.get("via") === "web" ? "web" : "cli" }, liveQueueIo(dialEnv(), place.subject, tasks.path))
+      : { ok: false as const, reason: tasks.reason, spent: false };
+    if (queued.ok) last.push(`  Queued as task ${queued.task}: \`mind task tick\` starts it within the queue's limits. Approved once, queued once.`);
+    else {
+      last.push(`  Approved, but not queued: ${queued.reason}.`);
+      if (!queued.spent) last.push(`  The approval is not spent: \`mind task new ${place.dir} --subject ${place.subject} --proposal ${decided.id}\` queues it.`);
+    }
+  } else if (decision.outcome === "approved") {
     ERR.line(
       `  Good for one turn, and for this action only (${decided.actionDigest}): \`mind turn <dir> --subject ` +
         `${place.subject} --proposal ${decided.id}\` runs its what. An approval is spent when a turn takes it, so a second turn needs a ` +
@@ -494,6 +517,7 @@ async function cmdDecide(argv: readonly string[]): Promise<number> {
     ...read.inventory,
     proposals: read.inventory.proposals.map((entry) => (entry === stored ? { ...entry, proposal: decided } : entry)),
   });
+  for (const line of last) ERR.line(line);
   return 0;
 }
 

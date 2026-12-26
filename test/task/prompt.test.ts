@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { activeLimitMs, budgetSpent, stepTimeoutMs, wholeNumber } from "../../src/task/budget.ts";
+import { activeLimitMs, budgetSpent, deadlinePassed, stepTimeoutMs, usdAmount, wholeNumber } from "../../src/task/budget.ts";
 import { browserTaskProblem, browserToolTimeoutMs } from "../../src/task/policy.ts";
 import { handoffBlock, lastBlock, planPrompt, readPlan, readStep, stepPrompt, TASK_BLOCK } from "../../src/task/prompt.ts";
 import { aTask, said } from "./fixture.ts";
@@ -133,6 +133,42 @@ describe("a task's budget", () => {
     expect(wholeNumber("3.5", "--x", 1, 5)).toEqual({ ok: false, reason: "--x takes a whole number" });
     expect(wholeNumber("0x3", "--x", 1, 5)).toMatchObject({ ok: false });
     expect(wholeNumber("9", "--x", 1, 5)).toEqual({ ok: false, reason: "--x must be 1–5" });
+  });
+
+  test("a money limit ends it at the cap, and a step with no price is counted as unknown, never as 0 (S18.5, AO-6)", () => {
+    const capped = aTask({ budget: { turns: 9, minutes: 9, tokens: null, usdMicros: 500_000 }, used: { turns: 1, activeMs: 0, tokens: 0, tokensUnknown: 0, usdMicros: 300_000, usdUnknown: 0 } });
+    expect(budgetSpent(capped)).toBeUndefined();
+    expect(budgetSpent(aTask({ budget: { turns: 9, minutes: 9, tokens: null, usdMicros: 500_000 }, used: { turns: 2, activeMs: 0, tokens: 0, tokensUnknown: 0, usdMicros: 600_000, usdUnknown: 0 } }))).toBe("its budget of $0.500000 is spent ($0.600000 charged)");
+    // A step with no price does not make the sum look smaller than it is known to be: it says the sum has a floor.
+    expect(budgetSpent(aTask({ budget: { turns: 9, minutes: 9, tokens: null, usdMicros: 500_000 }, used: { turns: 2, activeMs: 0, tokens: 0, tokensUnknown: 0, usdMicros: 500_000, usdUnknown: 1 } }))).toBe("its budget of $0.500000 is spent ($0.500000 charged, and 1 step(s) had no price)");
+    // No money limit (absent, or null) never ends a task; a record written before this existed has neither field.
+    expect(budgetSpent(aTask({ used: { turns: 1, activeMs: 0, tokens: 0, tokensUnknown: 0, usdMicros: 10_000_000, usdUnknown: 3 } }))).toBeUndefined();
+    expect(budgetSpent(aTask({ budget: { turns: 9, minutes: 9, tokens: null, usdMicros: null }, used: { turns: 1, activeMs: 0, tokens: 0, tokensUnknown: 0, usdMicros: 10_000_000, usdUnknown: 0 } }))).toBeUndefined();
+  });
+
+  test("a deadline is wall clock from creation, and the time it sat parked counts (S18.5, AO-5)", () => {
+    const record = aTask({ createdAt: "2026-10-05T10:00:00.000Z" });
+    expect(deadlinePassed(record, new Date("2026-10-06T09:59:00Z"))).toBeUndefined();
+    // 24 hours is the default: at exactly a day the task starts no further step.
+    expect(deadlinePassed(record, new Date("2026-10-06T10:00:00Z"))).toBe("its deadline of 24 hour(s) passed (it has lived 1 day(s), counting the time it sat parked)");
+    expect(deadlinePassed(record, new Date("2026-10-05T12:00:00Z"))).toBeUndefined();
+    // Its own deadline, hours; and a record whose createdAt cannot be read has none to keep.
+    expect(deadlinePassed(aTask({ createdAt: "2026-10-05T10:00:00.000Z", deadlineHours: 2 }), new Date("2026-10-05T12:30:00Z"))).toBe("its deadline of 2 hour(s) passed (it has lived 2 hour(s), counting the time it sat parked)");
+    expect(deadlinePassed(aTask({ createdAt: "not a date" }), new Date("2026-10-31T00:00:00Z"))).toBeUndefined();
+  });
+
+  test("a money limit on the command line is dollars to six decimals, refused rather than rounded to nothing", () => {
+    expect(usdAmount(undefined, "--budget-usd")).toEqual({ ok: true, value: undefined });
+    expect(usdAmount("2", "--budget-usd")).toEqual({ ok: true, value: 2_000_000 });
+    expect(usdAmount("0.5", "--budget-usd")).toEqual({ ok: true, value: 500_000 });
+    expect(usdAmount("0.001234", "--budget-usd")).toEqual({ ok: true, value: 1_234 });
+    expect(usdAmount("0.000001", "--budget-usd")).toEqual({ ok: true, value: 1 });
+    expect(usdAmount("0", "--budget-usd")).toMatchObject({ ok: false });
+    expect(usdAmount("0.0000001", "--budget-usd")).toMatchObject({ ok: false });
+    expect(usdAmount("-1", "--budget-usd")).toMatchObject({ ok: false });
+    expect(usdAmount("1,5", "--budget-usd")).toMatchObject({ ok: false });
+    expect(usdAmount("2.5.1", "--budget-usd")).toMatchObject({ ok: false });
+    expect(usdAmount("1001", "--budget-usd")).toEqual({ ok: false, reason: "--budget-usd must be at most $1000.000000" });
   });
 });
 

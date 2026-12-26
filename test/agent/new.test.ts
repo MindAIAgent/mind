@@ -17,7 +17,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { SIDE_BY_SIDE_NOTE, newAgent } from "../../src/agent/new.ts";
+import { SIDE_BY_SIDE_NOTE, gitInit, newAgent } from "../../src/agent/new.ts";
 // Moved out of `new.ts` by S3.5 (w2) so that asking "is this inside git?" no
 // longer drags the spawn chokepoint into the asker's import closure.
 import { enclosingGitRepo } from "../../src/agent/repo.ts";
@@ -122,6 +122,34 @@ describe("mind new", () => {
     expect(result.reason).toContain("git init");
     // The files are correct; they are simply not a repository yet.
     expect(await readFile(join(dir, GITIGNORE_FILE), "utf8")).toBe("/.mind/\n");
+  });
+
+  test("a repository whose guard cannot be installed keeps the files and says that nothing scans what is staged", async () => {
+    const dir = join(await sandbox(), "example");
+    const result = await create(dir, {
+      git: async () => ({ ok: true, detail: "" }),
+      guard: async () => ({ ok: false, reason: "a hook of somebody else's is in the way" }),
+    });
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.kind).toBe("incomplete");
+    expect(result.reason).toContain("its guard was not installed: a hook of somebody else's is in the way");
+    expect(result.reason).toContain("Nothing scans what you stage there until");
+    expect(result.reason).toContain(`mind guard install ${dir}`);
+    expect(result.reason).toContain("will not say the guard is on when it is not");
+    expect(await readFile(join(dir, GITIGNORE_FILE), "utf8")).toBe("/.mind/\n");
+  });
+
+  test("the real `git init` reports why it failed, and reports nothing when it works", async () => {
+    const root = await sandbox();
+    const file = join(root, "a-file");
+    await writeFile(file, "not a directory");
+    // A path below a regular file: git cannot make it.
+    const failed = await gitInit(join(file, "inside"));
+    expect(failed.ok).toBe(false);
+    expect(failed.detail).not.toBe("");
+    expect(await gitInit(join(root, "repo"))).toEqual({ ok: true, detail: "" });
   });
 
   test("D-049 — the note points at the readers, not at a remembered state", () => {

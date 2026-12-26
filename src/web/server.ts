@@ -33,12 +33,16 @@ import { keyPrint, newKey } from "./key.ts";
 import { ASK_ANSWER_MAX_CHARS, ASK_TIMEOUT_MS, askProblem, capAnswer } from "../memory/ask.ts";
 import { timingSafeEqual } from "node:crypto";
 import { answerCode, type Answer } from "../task/answer.ts";
+import type { ApprovalGroup, BatchResult } from "../fleet/approvals.ts";
 import type { ActionResult, FleetView } from "../fleet/status.ts";
+import type { SupervisorStatus } from "../task/status.ts";
 
 export { TOKEN_HEADER };
 
 export interface WebDeps {
   readonly state: () => Promise<ViewState>;
+  /** S18.7: the supervisor as it stands — the Always-on strip's data. Absent means the page does not offer one. */
+  readonly supervisor?: () => Promise<SupervisorStatus>;
   readonly settings: () => Promise<SettingsState>;
   /** The backends and model names the chat's picker offers (D-085). */
   readonly models: () => Promise<ModelsState>;
@@ -99,11 +103,21 @@ export interface WebDeps {
     readonly rest: (backend: string, minutes: unknown) => Promise<ActionResult>;
     readonly wake: (backend: string) => Promise<ActionResult>;
     readonly stop: (bot: string) => Promise<ActionResult & { readonly tasks?: readonly string[] }>;
+    /** S22.11 AC3: the held actions waiting in the fleet's tasks, identical ones as one row. */
+    readonly approvals?: () => Promise<readonly ApprovalGroup[]>;
+    /** S22.11 AC3: answer every held action of one row, each one as the page answers one. */
+    readonly answerGroup?: (key: string, verdict: "approve" | "deny") => Promise<BatchResult>;
   };
   /** The agent directory and subject every action is about. */
   readonly dir: string;
   readonly subject: string;
   readonly turnFlags?: readonly string[];
+  /**
+   * The scope every turn this page starts is run in (S22.8): what `mind web --scope` was given. Absent — the
+   * page was started without one — leaves each turn to `mind turn`'s own default (`worktree`), which is what
+   * every page did before the flag existed.
+   */
+  readonly turnScope?: "worktree" | "machine";
 }
 
 export interface WebServer {
@@ -458,8 +472,15 @@ export function handler(deps: WebDeps, token: string, hosts: readonly string[], 
       return json({ link, code: qrPath(modules) });
     }
     if (req.method === "GET" && url.pathname === "/api/state") return json(await deps.state());
+    // S18.7: the Always-on strip — the same object `mind task status --json` prints.
+    if (req.method === "GET" && url.pathname === "/api/state.supervisor") {
+      return deps.supervisor === undefined ? json({ error: "this page has no supervisor to report" }, 404) : json(await deps.supervisor());
+    }
     // S22.9: the fleet page's data. Metadata only; `enabled: false` when the page was not started with --fleet.
     if (req.method === "GET" && url.pathname === "/api/fleet") return json(deps.fleet === undefined ? { enabled: false } : { enabled: true, ...(await deps.fleet.view()) });
+    if (req.method === "GET" && url.pathname === "/api/fleet/approvals") {
+      return deps.fleet?.approvals === undefined ? json({ error: "this page was not started with --fleet" }, 404) : json({ groups: await deps.fleet.approvals() });
+    }
     if (req.method === "GET" && url.pathname === "/api/settings") return json(await deps.settings());
     if (req.method === "GET" && url.pathname === "/api/models") return json(await deps.models());
     if (req.method === "GET" && url.pathname === "/api/agent") return json(await deps.agent());
@@ -549,6 +570,15 @@ export function handler(deps: WebDeps, token: string, hosts: readonly string[], 
       const out = await deps.taskAnswer(id!, approval!, verdict as "approve" | "deny", verdict === "deny" && body["stop"] === true);
       return json(out.ok ? { ok: true, approval: out.approval } : { ok: false, kind: out.kind, reason: out.reason }, answerCode(out).status);
     }
+    // S18.6 (AO-5): the owner's soft kill switch, behind this page's key like every other control here. It goes
+    // through the CLI for the same reason the rest do: one implementation of the rule, whichever door it comes in.
+    if (url.pathname === "/api/tasks/pause" || url.pathname === "/api/tasks/resume-all") {
+      const which = url.pathname.endsWith("pause") ? "pause" : "resume-all";
+      const out = await deps.run(["task", which, ...place, "--json", "--via", "web"]);
+      const done = parsed(out.stdout);
+      if (out.code !== 0) return json({ ok: false, error: said(out.stderr) || `it did not go through (exit ${out.code})` }, 500);
+      return json(done ?? { ok: true });
+    }
     const control = /^\/api\/tasks\/([^/]+)\/(stop|resume)$/.exec(url.pathname);
     if (control !== null) {
       const [, id, action] = control;
@@ -590,7 +620,10 @@ export function handler(deps: WebDeps, token: string, hosts: readonly string[], 
             .filter((m): m is { role: "you" | "agent"; text: string } => typeof m === "object" && m !== null && (m.role === "you" || m.role === "agent") && typeof m.text === "string")
             .map((m) => ({ role: m.role, text: m.text.slice(0, 4000) }))
         : [];
-      const args = ["turn", ...place, ...(proposal === undefined ? ["--prompt", prompt] : []), "--json", ...flags, ...(history.length > 0 ? ["--history-json", JSON.stringify(history)] : [])];
+      // S22.8: the scope the page was started with, if it names one. An approval runs in the same scope as the
+      // turn that filed it, so an action outside the folder is not refused at the yes that allows it.
+      const scopeFlags = deps.turnScope === undefined ? [] : ["--scope", deps.turnScope];
+      const args = ["turn", ...place, ...(proposal === undefined ? ["--prompt", prompt] : []), "--json", ...flags, ...scopeFlags, ...(history.length > 0 ? ["--history-json", JSON.stringify(history)] : [])];
       if (proposal !== undefined) args.push("--proposal", proposal);
       // D-144 — one turn per approved proposal at a time. A second tap on "Do it now", or the app's "Run now"
       // while the page's is running, is answered here and starts nothing. `turn` itself would refuse it too — the
@@ -684,7 +717,7 @@ export function handler(deps: WebDeps, token: string, hosts: readonly string[], 
       const args =
         action === "triage"
           ? ["proposal", "triage", id!, ...place]
-          : ["proposal", "decide", id!, ...place, action === "approve" ? "--approve" : "--refuse"];
+          : ["proposal", "decide", id!, ...place, ...(action === "approve" ? ["--approve", "--via", "web"] : ["--refuse"])];
       const note = typeof body["note"] === "string" ? body["note"].trim().slice(0, 500) : "";
       if (action !== "triage" && note !== "") args.push("--note", note);
       const out = await deps.run(args);
@@ -887,6 +920,18 @@ export function handler(deps: WebDeps, token: string, hosts: readonly string[], 
         }
         const done = body["action"] === "rest" ? await deps.fleet.rest(body["id"], body["minutes"]) : await deps.fleet.wake(body["id"]);
         return json(done.ok ? { ok: true, message: done.message } : { ok: false, error: done.reason }, done.ok ? 200 : 400);
+      }
+      // S22.11 AC3: one button per row. The row is named by its key (the held action's digest) and nothing else, so
+      // the page cannot name an action that is not waiting; each answer goes through the page's own way.
+      if (url.pathname === "/api/fleet/approvals") {
+        if (deps.fleet.answerGroup === undefined) return json({ error: "not found" }, 404);
+        const key = body["key"];
+        const verdict = body["verdict"];
+        if (typeof key !== "string" || !/^sha256:[0-9a-f]{64}$/.test(key) || (verdict !== "approve" && verdict !== "deny")) {
+          return json({ ok: false, error: "name the row and say approve or deny" }, 400);
+        }
+        const out = await deps.fleet.answerGroup(key, verdict);
+        return json(out.ok ? out : { ok: false, error: out.message }, out.ok ? 200 : out.status);
       }
       return json({ error: "not found" }, 404);
     }

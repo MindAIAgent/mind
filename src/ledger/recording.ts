@@ -20,7 +20,7 @@ import type { Availability, BackendKind, IdentityStrength } from "../exec/backen
 import { byteLength, LEDGER_VERSION, type LedgerContent, type LedgerEntry } from "./entry.ts";
 import { RECORD_TIMING } from "./lock.ts";
 import { append, type LedgerEnv } from "./store.ts";
-import { chargeTurn } from "../pricing/cost.ts";
+import { chargeTurn, type Charge } from "../pricing/cost.ts";
 import type { PricesInForce } from "../pricing/table.ts";
 import { UNREPORTED_USAGE, type TurnModel } from "../types.ts";
 
@@ -87,6 +87,12 @@ export interface RecordingOptions {
   readonly prices: PricesInForce;
   /** sha256 of the rendered soul this turn wore. */
   readonly soulSha: string | null;
+  /**
+   * S18.5 (AO-6): told each line's charge as the line is written, by the same rules and the same tables — the last
+   * one is the backend that answered, the one `--json`'s `entry` names. A caller reads the turn's price from here
+   * rather than from the ledger afterwards (D-022 keeps its hands off).
+   */
+  readonly onCharge?: (charge: Charge) => void;
   /** S22.8: `machine` when this turn may work anywhere on the machine but the red lines; the line then says so. */
   readonly scope?: "machine";
   /**
@@ -155,6 +161,9 @@ export class RecordingExec implements ExecBackend {
     const about = modelOfTurn(result.evidence.model, request.model ?? null, this.options.model);
     // D-142: the requested name is offered to the price table only when the output named no model at all.
     const charge = chargeTurn(usage, this.inner.id, about.model, this.options.prices, about.silent ? about.requested : null);
+    // S18.5: the turn is told its own price as the line is written, so `--json` can say it without reading the
+    // ledger back (AO-6).
+    this.options.onCharge?.(charge);
     return {
       v: LEDGER_VERSION,
       kind: "turn",

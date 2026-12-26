@@ -46,7 +46,8 @@ async function run(record: TaskRecord, gates: boolean[], more: Partial<RunnerDep
   const asked: string[] = [];
   const deps: RunnerDeps = {
     tasks: box.tasks,
-    now: () => new Date("2026-10-28T12:00:00Z"),
+    // S18.5: the deadline is wall clock from the task's creation, so this clock starts two hours after it was made.
+    now: () => new Date(Date.parse(record.createdAt) + 2 * 3_600_000),
     say: () => undefined,
     brake: async () => false,
     turn: async (_record, prompt, _n, onStart) => {

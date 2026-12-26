@@ -109,7 +109,7 @@ describe("the task runner (D-154)", () => {
     expect(record.plan).toEqual(["open", "answer"]);
     expect(record.steps.map((s) => [s.kind, s.n, s.outcome])).toEqual([["plan", 0, "ok"], ["step", 1, "ok"], ["step", 2, "ok"]]);
     expect(record.steps.every((s) => s.turnId !== null && s.finishedAt !== null)).toBe(true);
-    expect(record.used).toEqual({ turns: 3, activeMs: 3000, tokens: 30, tokensUnknown: 0 });
+    expect(record.used).toEqual({ turns: 3, activeMs: 3000, tokens: 30, tokensUnknown: 0, usdMicros: 0, usdUnknown: 3 });
     expect(record.runner).toBeNull();
     expect(record.current).toBeNull();
     expect(record.generation).toBe(1);
@@ -126,6 +126,45 @@ describe("the task runner (D-154)", () => {
     expect(record.reason).toContain("3 turn(s)");
     expect(record.used.turns).toBe(3);
     expect(record.used.tokensUnknown).toBe(3);
+  });
+
+  test("money is added up from each step's own price, a step with no price is counted as unknown, and the cap ends it (S18.5, AO-6)", async () => {
+    // A plan and three steps at $0.001234 each, under a cap of half a cent: steps 1 and 2 fit, step 3 does not.
+    const priced = await setup(
+      aTask({ budget: { turns: 9, minutes: 30, tokens: null, usdMicros: 3_000 }, used: { turns: 0, activeMs: 0, tokens: 0, tokensUnknown: 0, usdMicros: 0, usdUnknown: 0 } }),
+      (prompt) => answer(prompt.includes("only make the plan") ? plan : said({ done: false, summary: "again" }), { tokens: 10, costUsdMicros: 1_234 }),
+    );
+    await runTask(aTask({ budget: { turns: 9, minutes: 30, tokens: null, usdMicros: 3_000 }, used: { turns: 0, activeMs: 0, tokens: 0, tokensUnknown: 0, usdMicros: 0, usdUnknown: 0 } }), priced.deps);
+    const capped = await priced.reread();
+    expect(capped.status).toBe("budget");
+    expect(capped.reason).toBe("its budget of $0.003000 is spent ($0.003702 charged)");
+    // Plan turn plus two steps: 3 × $0.001234, and the step that would have gone over was never started.
+    expect(capped.used.usdMicros).toBe(3_702);
+    expect(capped.used.usdUnknown).toBe(0);
+    expect(capped.steps.map((step) => step.costUsdMicros)).toEqual([1_234, 1_234, 1_234]);
+    expect(capped.used.turns).toBe(3);
+
+    // A backend that can be priced says so; one that cannot is unknown, and the sum says it has a floor.
+    const unpriced = await setup(
+      aTask({ budget: { turns: 4, minutes: 30, tokens: null, usdMicros: 500_000 }, used: { turns: 0, activeMs: 0, tokens: 0, tokensUnknown: 0, usdMicros: 0, usdUnknown: 0 } }),
+      (prompt) => answer(prompt.includes("only make the plan") ? plan : said({ done: false, summary: "again" }), { tokens: 10, costUsdMicros: null }),
+    );
+    await runTask(aTask({ budget: { turns: 4, minutes: 30, tokens: null, usdMicros: 500_000 }, used: { turns: 0, activeMs: 0, tokens: 0, tokensUnknown: 0, usdMicros: 0, usdUnknown: 0 } }), unpriced.deps);
+    const floor = await unpriced.reread();
+    expect(floor.used.usdMicros).toBe(0);
+    expect(floor.used.usdUnknown).toBe(4);
+    expect(floor.status).toBe("budget");
+    expect(floor.reason).toContain("4 turn(s)");
+  });
+
+  test("a task past its deadline starts no further step, and the time it sat parked counts (S18.5, AO-5)", async () => {
+    // Created two days before the clock the runner is given: the first thing it does is end, as out of budget.
+    const { deps, reread, started } = await setup(aTask({ createdAt: "2026-10-03T12:00:00.000Z" }), (prompt) => answer(prompt.includes("only make the plan") ? plan : said({ done: false, summary: "again" })));
+    await runTask(aTask({ createdAt: "2026-10-03T12:00:00.000Z" }), deps);
+    const record = await reread();
+    expect(record.status).toBe("budget");
+    expect(record.reason).toBe("its deadline of 24 hour(s) passed (it has lived 2 day(s), counting the time it sat parked)");
+    expect(started).toEqual([]);
   });
 
   test("a stop request, the brake, and a SIGTERM each end it before the next step", async () => {

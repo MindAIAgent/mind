@@ -1028,7 +1028,7 @@ describe("D-142 — a model reaches the vendor CLI it was chosen for, and no oth
     expect(argv[argv.indexOf("--model") + 1]).toBe("opus");
     expect(argv.filter((a) => a === "--model")).toHaveLength(1);
 
-    const parsed = JSON.parse(result.stdout) as { model: string | null; model_requested: string | null };
+    const parsed = JSON.parse(result.stdout) as { model: string | null; model_requested: string | null; cost: { usd_micros: number } | null; not_charged: string | null };
     expect(parsed.model).toBe("claude-opus-5-5");
     expect(parsed.model_requested).toBe("opus");
     const line = (await ledgerLines(harness.home))[0]!;
@@ -1037,6 +1037,25 @@ describe("D-142 — a model reaches the vendor CLI it was chosen for, and no oth
     // Priced by what it ran: 100 × $4.00 + 10 × $20.00 per million tokens (claude-opus-5-5, shipped) = 600 µ$.
     expect(line.cost?.usd_micros).toBe(600);
     expect(line.not_charged).toBeNull();
+    // S18.5 (AO-6): `--json` says the same figure its line carries — the price a task's runner adds up, read
+    // without touching the ledger.
+    expect(parsed.cost?.usd_micros).toBe(600);
+    expect(parsed.not_charged).toBeNull();
+  }, 20_000);
+
+  test("a turn the tables cannot price says so in --json and in its line — never 0 (S18.5, AO-6)", async () => {
+    const harness = await makeHarness();
+    const result = await run(harness.home, ["turn", SOUL, "--subject", "example", "--prompt", ask(token()), "--backend", "claude", "--json"], {
+      path: harness.withVendors,
+      ollama: NO_OLLAMA,
+    });
+    expect(result.code, result.stderr).toBe(0);
+    const parsed = JSON.parse(result.stdout) as { cost: { usd_micros: number } | null; not_charged: string | null };
+    const line = (await ledgerLines(harness.home))[0]!;
+    // The stub names no model, so nothing can price it: the same "no price, and here is why" its line gives.
+    expect(parsed.cost).toBeNull();
+    expect(parsed.not_charged).not.toBeNull();
+    expect(parsed.not_charged).toBe(line.not_charged);
   }, 20_000);
 
   test("a fallback chain: each step gets its own model or none — the one chosen for claude never reaches grok", async () => {

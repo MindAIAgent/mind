@@ -73,6 +73,12 @@ export interface Budget {
   readonly turns: number;
   readonly minutes: number;
   readonly tokens: number | null;
+  /**
+   * S18.5 (AO-5, AO-6): the most a task may be charged, in US micro-dollars; `null` or absent is no money limit —
+   * a task recorded before this existed has none, which is the same thing. A step whose turn has no price is
+   * counted as unknown ({@link TaskRecord.used}), never added as 0.
+   */
+  readonly usdMicros?: number | null;
 }
 
 /** One step: one turn, from its start to what it said. */
@@ -100,6 +106,12 @@ export interface TaskStep {
   readonly done: boolean;
   /** Input + output tokens as the backend counted them; `null` when it did not say. */
   readonly tokens: number | null;
+  /**
+   * S18.5 (AO-6): what this step's turn was charged, in US micro-dollars, by the price table in force — read off
+   * the turn's own `--json`, never off the ledger. `null` (or absent, on a step recorded before this existed) is a
+   * turn with no price: it is counted in `used.usdUnknown`, not added as 0.
+   */
+  readonly costUsdMicros?: number | null;
   readonly ms: number | null;
   /** Time this step spent paused on an owner's answer (D-156): not counted against the budget's minutes. */
   readonly waitedMs: number;
@@ -149,6 +161,10 @@ export interface TaskRecord {
     readonly tokens: number;
     /** Steps whose backend did not report tokens: the token count is then a floor, said as such. */
     readonly tokensUnknown: number;
+    /** S18.5 (AO-6): money summed over the steps that had a price; absent means none was counted (a record written before this existed). */
+    readonly usdMicros?: number;
+    /** S18.5 (AO-6): steps whose turn had no price — the money sum is then a floor, said as such, never 0. */
+    readonly usdUnknown?: number;
   };
   /** The process working on it now, or `null`. */
   readonly runner: (ProcessId & { readonly since: string }) | null;
@@ -162,6 +178,11 @@ export interface TaskRecord {
   readonly generation: number;
   /** S18.2: how long it waits for its backend before it is parked. Absent: `DEFAULT_BACKEND_WAIT_MINUTES` (30). */
   readonly backendWaitMinutes?: number;
+  /**
+   * S18.5 (AO-5): how long this task may live at all — wall-clock hours from {@link createdAt}, the time it sat
+   * parked included. Absent: `DEFAULT_DEADLINE_HOURS` (24). A task past it starts no further step.
+   */
+  readonly deadlineHours?: number;
   /** S22.14: what sort of work this is — a slug the owner chose (`bugfix`, `docs`) — which the measurement table groups by. */
   readonly kind?: string;
   /** S22.10: a parked task may be carried on from this time (ISO) by `mind task tick`; absent means a person decides. */

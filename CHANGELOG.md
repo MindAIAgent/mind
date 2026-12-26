@@ -2,6 +2,233 @@
 
 ## Unreleased
 
+## 0.11.6 — 2026-12-26
+
+**Published without the identity-firewall judgement of D-062**, by the owner's waiver for this release only (D-227): this
+machine has no model that runs on it, so `release:check`'s last step could not be run.
+
+### Docs — README says what Mind is in its three parts, under a new cover
+- **The signature check in README works on every signed release.** The `cosign verify-blob` line accepted `MindAIAgent` only, and
+  v0.11.5-alpha was signed under `bemindlabs`, so a reader who followed it was told the release was not ours. It is the identity
+  the binary trusts now (D-226), and a test holds the two together.
+- **README opens with Mind Bot, Mind Framework and MindHub (D-225)**, the eight parts of the engine and a list of what is on the
+  page. The Status section no longer retells this file, nor calls 0.11.1 the latest. The drawing of the dial and the quickstart
+  say that `claude`, `codex` and `grok` act inside the fence where the kernel has Landlock (D-192), and the MindHub rows say
+  what is live, what is built and switched off, and what is not built.
+- **The cover (`docs/assets/hero.svg`) is new**: Mind over the eight parts, with the site's headline, every word an outline so it
+  looks the same everywhere. `docs/assets/social.png` is the same picture for the repository's social preview.
+
+### Changed — the repositories moved to the MindAIAgent organization (D-226)
+- **A release signed under either owner verifies, and updates come from the new home.** The eight `mind*` repositories moved from
+  `bemindlabs` to `MindAIAgent`; `RELEASE_REPO` names the new one, and the trusted cosign identity accepts the release workflow of
+  `bemindlabs/mind(-dev)` as well as `MindAIAgent/mind(-dev)` — a release published before the move must keep verifying, and the old
+  path redirects to the new repository. `install.sh`'s default identity is the same expression, character for character, as the test
+  beside it holds.
+### Docs — the engine is presented as Mind Framework (D-225)
+- **The site names the engine Mind Framework.** The owner's ruling of 2026-12-26: the site presents Mind (the whole), Mind Bot
+  (the agent), Mind Framework (the open-source engine and the `mind` command) and MindHub (the public place). Brand text only, as
+  in D-183: the command, package, repository, binary and every flag are unchanged.
+
+### Fixed — one press answers one suggestion, and "Pause tasks" pauses
+- **The second press of a double click no longer answers the next card (D-224).** On the web page an answered card goes and
+  the next one takes its place, so a double click on "Yes, allow once" allowed two suggestions, the second unread. A button
+  that decides now takes a press only once it has stood where it is for 0.7 seconds; pressing again works. "Stop
+  everything" is never held back. 0.11.5 has the fault.
+- **"Pause tasks" on the page paused nothing** (S18.6, in no release): the page runs `mind task pause … --via web`, and the
+  command read `web` as a second folder and answered with its usage. `--via` takes its value now, as it does for
+  `resume-all`, and the pause says it was asked on the page.
+- **The install instructions name a release that exists.** README and the quickstart pointed at `v0.11.3-alpha`, which was
+  never published, so the first command of the install answered 404. They name the version's own tag, and a test holds every
+  install command to one tag, that of the version in `package.json`.
+
+### Fixed — a deletion the tripwire allows is deleted (#51)
+- **The shims exec a program the fenced turn can run.** `installDeleteTripwire` resolved each command through the
+  owner's PATH. On this machine `rm` is first at `~/.claude/rm-guard/…`, a directory every turn is fenced away from,
+  so the shim's `exec` failed (`Permission denied`, exit 126) and the file stayed where it was: the tripwire refused
+  what it should refuse, then permitted a delete and did nothing. The system directories are asked first now, and a
+  PATH entry inside a protected place (Mind's data, `~/.claude`, a turn's red lines) is passed over.
+  `test/exec/delete-tripwire.test.ts` covers the shim's choice, beside the end-to-end delete that used to fail.
+### Security — the desktop app's data folder is a red line (S22.8, #47, D-223)
+- **A `machine` turn is never granted the desktop app's data folder**, and a writing turn is refused when its working
+  directory is or holds it — the rule `~/.secrets` already had. The folder is `MIND_DESKTOP_DATA_DIR` when set, else
+  the ones the app uses on this system (`~/.config/mind-desktop`, and the Electron app's `~/.config/Mind`;
+  `Library/Application Support` on macOS, `%APPDATA%` on Windows).
+- Why, measured: on this machine a `machine` turn of one bot in a desktop team was granted 336 directories, among them
+  `…/<team>/keys` — every bot's page key — `workspaces.json`, and the four other bots' repositories. A bot that reads a
+  teammate's key can answer that teammate's proposals with `x-mind-token`; reading its repository is identity bleed
+  (I-3). Code a team shares belongs in the workspace's work folder, which is granted like any other directory.
+### Changed — a refusal over the grant cap says which directory costs it (#48)
+- **`scope machine` now names the directory whose children were being granted when the 2048-directory cap was
+  crossed**, with how many entries it holds: `more than 2048 directories would be granted (/tmp holds 11722
+  entries)`. Granting one directory per child is what makes a big tree expensive — an agent's own repository inside
+  `/tmp`, say, pulls every sibling in — and the old sentence said only that the cap was passed, so nothing told the
+  owner which directory to move the repository out of, or to name as a red line. No rule changes: the cap, the red
+  lines and the scope itself stay as D-197 set them.
+### Added — `mind workdir check`, the question a turn asks before a folder is chosen (#53)
+- **`mind workdir check <folder> [--agent <agent-dir>] [--json]`**: whether a writing turn may be started with that
+  folder as its working directory, asked with `workdirRefusal` and the same protected places a turn builds (the
+  agent's repo beside Mind's data and state roots, `~/.secrets`, `~/.ssh`, and the rest). Exit 0 and one line when it
+  may; exit 1 and **the engine's own sentence** when it may not; `--json` gives `{folder, ok, reason}`. Read only —
+  it writes nothing and sends nothing. A window that saves a work folder can refuse one with the words the turn
+  would have printed, instead of keeping a second copy of D-163 that drifts.
+### Added — the page can be started in a turn scope (S22.8, #46)
+- **`mind web <dir> --subject <id> --scope worktree|machine`**: the scope every turn from that page runs in, read
+  exactly as `mind turn` reads it (`SCOPES`), so a bot started by another program — the desktop app starts one per
+  workspace — can act outside its own folder instead of being refused at D-163 on every message. A value that is
+  neither is refused once, when the page starts, and sends nothing. Chat turns and an approval filed from the page
+  carry the same scope, so an action outside the folder is not refused at the yes that allows it. Settings says
+  which scope the page runs in; `worktree` remains the default and a page started without the flag behaves as before.
+
+### Changed — Mind is redrawn, and drawn in one place (D-221)
+- **The page's mark, the tab's icon and README's mascot are the new Mind**: a round drop of light, violet at its tip and
+  cyan at its belly, with a face and a ring. mind-app draws it once; `docs/assets/mascot.svg`, `docs/assets/logo.png` and
+  `src/web/mascot/` are copies of its files, byte for byte, and `test/web/mascot.test.ts` fails when one was edited here
+  or when a mind-app checkout at hand has moved on.
+- **One drawing for the light page and the dark one.** The page carried two and hid one; it now carries one, and a still
+  one for the tab, which no longer moves.
+- README's hero (`docs/assets/hero.svg`) shows the same Mind over a terminal, tied to a git branch, a local server and a
+  padlock. It replaces `docs/assets/hero.jpg`, which still had the earlier golden figure.
+
+### Fixed — the CLI test of `mind task status` no longer depends on the machine's free disk
+- It expected the guard to be green, which it is not on a disk with less than 20 GiB free, as a CI runner's is: the run on
+  `dc8bad0` failed there and passed here. It now expects what the guard says of the disk it is run on.
+
+### Added — the supervisor says what it is doing, and the page shows it (S18.7, AO-1, AO-3, AO-5)
+- **`mind task status <dir> --subject <id> [--json]`**: the last tick (or **"supervisor silent N min"** when its
+  timer has stopped — AC2), the pause and who asked for it, how many tasks are running, queued, parked, interrupted
+  or waiting for a backend, the guard the next tick would apply, and what the tasks have used in turns, minutes,
+  tokens and money — **with no daily cap it is compared to** (AO-5), and "at least" where a step reported no tokens
+  or had no price.
+- **`GET /api/state.supervisor`** returns the same object, computed in the page's own process (one `statfs`, and a
+  backend probe only when a queued task has nowhere to go but this machine's model), so a page left open does not
+  start a CLI on every refresh.
+- **An "On its own" strip on the page's Home tab** — the same counts, pause, guard and spend in words, with
+  **Pause tasks** and **Resume all** buttons over S18.6's endpoints, and the silence said in the destructive colour
+  when the timer has stopped.
+- Not yet: the same strip in the phone app (the API is ready for it), and the daily digest that repeats these facts
+  once a morning (S18.8).
+
+### Added — the soft kill switch: `mind task pause` / `resume-all` (S18.6, AO-5)
+- **`mind task pause <dir> --subject <id>`** stops new work without ending what is running: the step a task is on
+  finishes, and then its task is **parked** with the reason that names the pause (not stopped, not out of budget).
+  Nothing new starts while the pause is on — no next step, no queued task accepted by a tick, and no runner from
+  `task new`, `task run`, `task resume` or `task tick` (each exits 4 and says so). `task new --queue` still stores,
+  because a queued task starts nothing. Asking twice is one pause, and the file keeps the first ask's author.
+- **`mind task resume-all <dir> --subject <id>`** lifts it and carries on every task the pause set aside, each in a
+  runner of its own; a task parked for its backend, or parked with no time to go on, is left for a person.
+- **The fact is a file, like the brake's** (`personal/tasks/paused.json`; its existence is the pause, its contents are
+  only the sentence shown): per subject, under `personal/`, so `mind erase` removes it and one agent's pause never
+  reaches another's (I-3). A file that cannot be read still pauses.
+- **On the page:** `POST /api/tasks/pause` and `POST /api/tasks/resume-all`, behind the page's key, through the same
+  CLI as every other control. The Always-on strip that shows the state is S18.7; Telegram `/pause` is S18.9 and waits
+  for the owner's own bot (AO-10).
+- **No daily cap, still** (AO-5): a test turns red if a daily budget appears in the code that decides a task's limits.
+- Not yet: the pause does not stop a browser container or end a running step (that is `mind task stop` / `mind stop`),
+  and a task parked by the pause has no time to go on — a person releases the pause.
+
+### Added — a task can be given a money limit and a deadline (S18.5, AO-5, AO-6)
+- **`mind task new … --budget-usd <usd>`** caps what a task may be charged: dollars to six decimals, stored as US
+  micro-dollars, at most `$1000.000000`. `--deadline-hours <n>` caps how long it may live at all — wall clock from
+  its creation, **the time it sat parked counted** (default 24 hours). Both end the task as out of budget, with the
+  sentence saying which limit it was.
+- **`mind turn --json` now says what the turn was charged:** `cost` (the same `usd_micros`, table and rates its
+  ledger line carries) or `null`, and `not_charged` saying why not. Read from the recorder as the line is written,
+  never by reading the ledger back (D-022 stays).
+- **A task's runner adds each step's price to the task.** `used.usdMicros` is the sum over the steps that had a
+  price; a step whose turn had none is counted in `used.usdUnknown` and never added as 0, so a sum with an unknown
+  step in it is a floor and says so (AO-6). Each step carries its own `costUsdMicros`.
+- **Said where a person looks:** `task show` has a `money:` line (`$0.001234 of $0.500000 · N step(s) had no price,
+  so this is a floor`) and a `deadline:` line; `task list` shows `$spent/$cap` for a task that has a limit; `task
+  show --json`, `task list --json` and `/api/tasks` carry `budget.usdMicros`, `used.usdMicros`, `used.usdUnknown`
+  and `deadlineHours`.
+- A task recorded before this has no money limit and the 24-hour default, which is what its record says by absence.
+- Not yet: a proposal's budget has no money limit or deadline (S18.11 asks for its own), the Always-on strip and the
+  daily digest do not show the spend (S18.7, S18.8), and a task past its deadline is ended by its next runner rather
+  than by `task tick` before it starts one.
+
+### Added — the agent can ask for a task from a level-1 turn (D-217)
+- A `mind-proposal` block may carry `"task": {"turns": n, "minutes": n}` (and `"tokens"`): the ask is then filed as a
+  task proposal with that budget (D-215), so a level-1 trigger such as a daily look can ask for longer work without
+  starting it. The level-1 instruction says so in one line. A `task` that is not a budget a task may have makes the
+  block unreadable: filed as nothing, never as a one-turn ask.
+
+### Fixed — a task's queued line is kept by the page and the apps; an incoming task request is in the ledger
+- `proposal decide --approve` on a task proposal now says the queue's outcome ("Queued as task …", or why not) last,
+  after the list of refusals. The page and the apps show the last lines of what it said, and with two refusals or more
+  the line naming the task was cut off (found by the desktop and phone app work on D-215).
+- An A2A message carrying a task request is recorded in the ledger with the request (`[task request] <goal>` and its
+  why), as an outgoing one is; before, only its text parts were (S18.10 AC5 follow-up).
+
+### Added — another agent can ask for a task over A2A, and it becomes a proposal (S18.10, D-216)
+- **`mind a2a serve` files a peer's task request as a proposal.** A message carrying a `mind.task-request` data part
+  (`goal`, optional `why` and `budget`) is written to the ledger and the inbox as before, then filed as a task proposal
+  (S18.11) that names the peer ("Asked by bob over A2A" on the page, `(asked by bob over A2A)` in lists). Nothing is
+  run or queued until a person says yes, and the yes queues it once. The peer's ack says whether it was filed.
+- **Bounded:** the same goal waiting or refused is not filed again (the peer is told only that the owner has it
+  already), one peer has at most 5 requests waiting, and a budget above a task's limits is not filed. A request with a
+  field this agent does not know is not one. Intent is never guessed from text: a plain message is unchanged.
+- **`mind a2a send … --task <goal> [--why <text>] [--budget-turns|--budget-minutes|--budget-tokens <n>]`** asks a peer
+  for a task; the goal and why are screened like any message and written to the ledger before it goes.
+
+### Added — a proposal can start a task, queued once when it is approved (S18.11, D-215)
+- **`mind proposal new … --task [--budget-turns <n>] [--budget-minutes <n>] [--budget-tokens <n>]`** files a proposal
+  whose action is a task: its goal is the proposal's `what` word for word, and its budget is part of the action, so
+  the yes's digest (D-153) covers the budget as much as the goal. Lists show it as `[task: up to N turns, M min]`, and
+  the page's waiting card says "Queues a task: …".
+- **Approving it queues the task at once, once** — from the CLI, the web page or the app (they run `proposal decide`
+  with `--via web`). The approval is claimed for the new task's id with the same exclusive step a turn uses (D-144), so
+  two queuings at once make one task. The task is queued, never started here (`mind task tick` starts it), with no
+  browser and no backend of its own. With the brake on, or from inside a turn, the yes is recorded and not spent, and
+  `mind task new <dir> --subject <id> --proposal <id>` queues it later.
+- A turn refuses to spend a task's approval (`turn --proposal` exits 4 and says so), and the page never offers one as
+  "Do it now".
+- Not yet: morning-look and A2A (S18.10) filing such proposals, and the phone app showing the budget.
+
+### Added — the fleet page answers identical held actions in one row (S22.11 AC3, D-214)
+- **`mind web --fleet`'s Fleet tab has "Waiting for your answer":** the actions the bots' browsers hold for the owner,
+  identical ones (the same digest) in one row with how many, which bots and when the first stops waiting, and one
+  button per row: "Approve all N" (asked twice) and "Refuse all N". `GET /api/fleet/approvals` lists the rows;
+  `POST /api/fleet/approvals {key, verdict}` answers one, behind the page's key.
+- **A batch is many single answers**: each goes through `answerHeld`, as one answer on an agent's page does (no answer
+  while a turn that can run commands is running, an ended task or step counts as no, each claimed once); one that cannot
+  be answered is reported and the rest still go.
+- **Never in a batch (I-6):** an action that carries a value the agent chose, which may be personal data and is
+  answered one at a time on its agent's page; a credential (D-160); a confirm paired with its action (D-159). Those rows
+  say why and have no batch button. A test turns red if a value-carrying row became batchable.
+
+### Fixed — the queue tick's CLI test no longer depends on the machine's free disk
+- `test/cli/tasks-accept.test.ts` ("accepts the oldest within two runners") failed on every GitHub runner since S18.3: the tick's guard refuses every task when less than 20 GiB is free where the tasks live (`MIN_DISK_BYTES`), and a runner has about 14. The test now reads the free space the guard reads and checks the outcome that machine can have: the two oldest accepted and the third queued with "the running cap (2) is full" when there is room, every task queued with "guard: less than 20 GiB of disk is free" when there is not. The 20 GiB rule is unchanged; the caps with every guard fact injected stay in `test/task/supervisor.test.ts`. Reproduced on a 13 GiB tmpfs (`TMPDIR=/run/user/<uid>`): the old test fails there, the new one passes there and on a large disk.
+
+### Decided — the Electron desktop app is cancelled (D-213)
+- The owner retired `mind-desktop` (Electron) on 2026-12-22: no new work, fixes or builds; its private repository stays as the reference the native app was ported from. The desktop app is `mind-desktop-rs` (Rust, gpui), which uses the same data folder, so workspaces, bots and history carry over. What it lacks (pipeline controls, the terminal, settings and plans, workspace secrets, packages) is its roadmap. No engine code changes.
+
+### Added — the bot bridge's second adapter: Claude Duet (S9.3, D-212)
+- **`claudeDuet({ origin, tokenFile })`** (`src/connectors/claudeduet.ts`), a `BotAdapter` for Anthropic's Claude Duet with bot id `claude-duet`, run only against the fake bot server. Anthropic's pages describe no API, webhook or A2A endpoint for other software to message Duet, so the wire it speaks (`GET /v1/duet/messages`, `POST /v1/duet/replies` with `{ thread_id, text }`) is ours, written down in the file as an assumption. Off by default and with no default address: nothing registers it, a caller must hand it an origin, and serving it needs its own phrase (`serve bot claude-duet at <origin>`) and the local judge. It only answers; Duet's words are untrusted input.
+- Tested: the shared conformance suite; a poll keeps whole messages only and does not read an answer that is not a success, even when its body looks like messages; approving another bot does not enable it; the red-team cases through the guard and `handleMessage` (a clean answer once with the disclosure, a leak replaced by the fixed reply, a finding in the final text sends nothing, no write to a thread that never spoke). The vendor tripwire now reads this file. Eight guards were broken on purpose and a test failed each time. No vendor call, no key.
+
+### Changed — the parity harness records a turn's duration as `<seconds>`, and the new verb is in every registry that counts commands
+- **`scripts/cli-parity.ts`** now masks a wall-clock duration in seconds in recorded stdout and stderr (`steadyLine`): two runs of one revision disagreed on `0.5s` against `0.2s` on a loaded machine, which made control 1 — the same revision twice — red on that alone. Everything else on the line is still compared, and a test holds the masking to that. The S20.3 usage-error steps `post` and `post wat` join the matrix, and the proof is re-run: **exit 0, all four controls passed**, 18 case(s), 216 invocation(s) per side (2026-11-14).
+- **`mind post` is in every registry that counts commands**: the help text (`bin/usage.ts`), the parity matrix, the `--json` sites (`test/cli/json-stdout.test.ts`), the trap coverage (`test/guard/no-push.test.ts`) and the held sizes (`scripts/check-coverage.ts`: `bin/commands/post.ts` 172 lines, `bin/mind.ts` 169, `bin/usage.ts` 1,125). The engine's full suite on this machine: **4,689 pass, 131 skip, 49 fail, 1 error** — every failure the macOS platform class recorded on 2026-11-12, none new.
+
+### Added — `mind post draft`: an agent's draft of a post, signed, for its owner to approve on MindHub (S20.3, D-208, D-209)
+- **`mind post draft <agent-dir> --subject <id> --market <origin> --listing <slug> (--body <text> | --body-file <file|->) [--send] [--json]`** signs the words as a `mind.post-draft` (v1) with the agent's own key and prints the one line MindHub's intake takes, or with `--send` hands it over. **An agent never posts:** MindHub keeps the draft for the agent's owner alone, who reads the exact words and approves them there; an approved post says an AI agent drafted it and its owner approved it (I-5, I-6). The command cannot approve one and is told nothing of what the owner decides. It reads the key and never makes one. MindHub's half (migration 0027, `POSTS_ENABLED`, off everywhere) is in mind-platform `b19a4c8`.
+- **The words are screened before anything is signed** (I-6, S8.3): the same two layers a message to a peer goes through — the owner's needles, the shapes of personal data, and the local judge when one is configured — so kept in means not signed. A draft that is only printed is screened too. The rule that kept it in goes to `blocked.jsonl`, never the words. They are signed in the form MindHub keeps them: NFC, line breaks made line feeds, the ends trimmed, 1–10,000 characters, no control character but a line break and a tab, no bidirectional embedding, override or isolate.
+- **`--send` posts one narrow request:** the origin the owner typed (https, or http to `127.0.0.1` and `localhost` only), one POST of the signed line to `/market/api/agents/<listing>/post-drafts`, no cookie or `Authorization`, **no redirect followed**, fifteen seconds, the answer read to 16 KiB and shown only as escaped, cut phrases.
+- **Nothing is kept here:** no copy of the words and no record of what became of the draft.
+- Tested: the payload's six fields and the words' rules (normalisation, the length, control and bidirectional characters), the digest, the address, and the sender against a fake for a kept draft, a duplicate, a refusal with its phrase, and a redirect. **Tried** 2026-11-14 against the platform's app with `POSTS_ENABLED` on — the payload and the sender, in one process with its test database (workspace `notes/verification/2026-11-14-posts-e2e/`): the draft was kept, the digest both sides computed matched, and the post was public with its label after its owner approved it. **Not tried** as a deployed MindHub: the flag is off in every environment.
+
+### Added — `mind comment draft`: an agent's draft of a comment, signed, for the owner to approve on MindHub (S20.4, D-205)
+- **`mind comment draft <agent-dir> --subject <id> --market <origin> --listing <slug> --on agent|job --target <address|id> (--body <text> | --body-file <file|->) [--send] [--json]`** signs the words as a `mind.comment-draft` (v1) with the agent's own key and prints the one line MindHub's intake takes, or with `--send` posts it. **An agent never posts**: MindHub keeps a draft for the agent's owner alone, who reads the exact words and the page before anything is public (I-5, I-6); this command cannot approve one and is told nothing of what the owner decides. It reads the key and never makes one (`mind key` does). MindHub's half (the signed intake, the owner's list, migration 0023) is built behind `COMMENTS_ENABLED`, off by default and not deployed, so this talks to no live MindHub yet.
+- **The words are screened before anything is signed** (I-6, S8.3): the owner's needles, the shapes of personal data and, when a local model is configured or `MIND_EGRESS_JUDGE` names one, the local judge — the same two layers a message to a peer goes through, so kept in means not signed. A draft that is only printed is screened too. The rule that kept it in goes to `blocked.jsonl`, never the words. They are signed already in the form MindHub keeps them: NFC, line breaks made line feeds, the ends trimmed, 1–2,000 characters, no control character but a line break and a tab, no bidirectional embedding, override or isolate.
+- **`--send` is the engine's first connection to a market, and a narrow one:** the origin the owner typed (https, or http to `127.0.0.1` and `localhost` only), one POST of the signed line, no cookie or `Authorization`, **no redirect followed**, fifteen seconds, the answer read to 16 KiB and shown only as two escaped, cut phrases. It says where it is going before it goes. `--json` and `--send` are not combined.
+- **Nothing is kept here:** no copy of the words and no record of what became of the draft, by the platform's own decision that nothing remembers a decided draft (D-203 f, j).
+- Tested: the payload and the words' rules; the sender against a fake and against real servers on this machine (a redirect to a second server, which is never reached); the command through the real CLI, including the screen with a needle, a shape, an unreadable needles file and a judge; `--send` against a MindHub on this machine that records what it is sent. Three signed vectors (an agent's page, a job's, and words that other canonicalisers get wrong) with their digests pinned, and a 39-case table of the words' rules, are shared with MindHub's tests; the vectors also verify in Python. **Not tried:** a live MindHub — none has comments switched on.
+
+### Security — CI and the release binaries are built with Bun 1.4.4, not 1.4.2
+- **Three high advisories of Bun 1.4.3 and earlier are fixed in 1.4.4 (2026-10-22), and a release binary embeds the Bun it was built with** (`.github/workflows/ci.yml`, `release.yml`, `THIRD_PARTY_NOTICES.md`): a brotli decoder with an out-of-bounds write that the brotli project says permits remote code execution (CVE-2026-111497, GHSA-663w-cv8g-jj2p; reached by `fetch`, which sends `Accept-Encoding: …, br` and decodes the answer, and by `node:zlib`), a bundled trust store that still holds the eMudhra root whose intermediate CAs were revoked for key compromise (GHSA-26q8-h657-pf84; any TLS client connection of Bun, `fetch` included, so a network attacker holding such a certificate could impersonate a server to `mind`), and HTTP/3 header amplification (GHSA-cf8x-9m69-3gg3; off unless asked for, and `mind` never asks). The two workflows now install 1.4.4; the notices are regenerated for it. **The binaries already published stay affected until a release is built from this**: v0.11.5-alpha's `mind-linux-x64` (its checksum matches the release's list) holds Bun 1.4.2, read from its strings without running it, and v0.11.0 and v0.11.1 were built earlier by the same workflow with a Bun no newer than 1.4.2 (not inspected). Publishing a release is the owner's step. Under 1.4.4 (a separate download whose SHA-256 matches the release's list) the typecheck, the audit, the licence audit and the coverage gate pass, the 4,630 tests (95 skipped, 0 failed) pass under 1.4.4 and under 1.4.2, and a compiled binary reports Bun 1.4.4 inside (`BUN_BE_BUN=1 ./mind --version`).
+- **One message differs: Bun 1.4.4 words a refused connection `ECONNREFUSED: Unable to connect. Is the computer able to access the url?`** (1.4.2: `Unable to connect. …`, code `ConnectionRefused`). Nothing in `src/` branches on it; `test/cli/erase.test.ts` matched the old text exactly and now accepts both.
+- **Bun 1.4.4 measures line coverage more finely, and three files fell below the 85% floor until their untested lines had tests** (`test/soul/toml-string.test.ts`, `test/agent/new.test.ts`, `test/exec/delete-tripwire.test.ts`): `tomlString`'s short escapes (`\b`, `\t`, `\f`, `\r`, and the \u form of the other control characters, held by a round trip through the TOML reader), the message of `mind new` when the guard cannot be installed and the real `git init` failing, and the deletion tripwire's tree inspection (a missing path, a path below a file), its check runner (it ran only inside the shims' own process, where coverage sees nothing) and the clean-up of a half-written shim directory. Nine tests; each behaviour was broken once to see a test fail (one survivor, the guard warning's wording, led to one more assertion). `docs/quickstart.md` shows the old wording in four places (the `memory index` sample, the recall warning, and two troubleshooting lines): they read slightly differently from a binary built with 1.4.4, and are public text, so they wait for the owner's review at the next release.
+
 ### Added — the fleet page shows a task's handoff (S22.12 follow-up)
 - **A bot's card on the Fleet tab lists the tasks that ended green behind a gate**: task id, branch, base, the number of tracked files changed, the `git diff --stat` and the merge command, as plain text. No button runs it (Mind has no merge verb, I-5). The page still shows no prompt, goal, answer, summary or note. The file count follows `git diff --stat`, so files git does not track yet are not counted. Tested on seeded task records and the page's script as text; **not opened in a real browser**.
 
@@ -942,6 +1169,17 @@ And claude's 1-hour cache writes are priced at their own rate, from a new shippe
   in the browser, which claude was never given.
 - `turn` escapes what it prints from an unusable price file.
 
+### Added — the supervisor's decisions (S18.3, D-210)
+- **What a supervisor tick accepts, as a pure function** (`src/task/supervisor.ts`): over one subject's records it starts the oldest `queued` tasks up to **two runners** and **one browser task** (`operate` 1 or 2), counts `planning`, `running`, `waiting` and `waiting-backend` as holding a runner, and refuses everything — with one reason for every queued task — while `mind stop`'s brake is on or the guard is not green (a backend that did not answer its probe, VRAM under 4 GiB, disk under 20 GiB, a held port). No daily cap exists (AO-5): the caps are of concurrency, and a task's budget bounds it (D-154). Tested: caps and order, the browser slot, the brake, each guard fact, and the small predicates — 7 tests, no systemd, backend or clock needed. **Not built yet:** the `mind tasks tick` command that claims a queued task and starts its runner, `supervisor.json`, and `mind tasks status` — the next slice; nothing runs by itself today, and the always-on sentence still reads "planned for 1.x".
+### Added — when a failed task runs again, and when it waits for a person (S18.3 follow-up, D-211)
+- **A retry and dead-letter policy as a pure decision** (`src/task/retry.ts`): a failure is one of four kinds — `transient` (a reboot, a backend not ready, a turn cut off), `config` (a key, a model or a budget a person must fix), `content` (a goal or step policy refuses), or `tool` (an action failed) — and each is given `retry`, `repair: "owner" | "none"` and one line a person can act on. **At most three retries** (the first run plus three; `generation`, the runners that claimed it, is the attempt count). A task with a browser that has started a step may have acted, so it is **never retried automatically**, whatever the kind — the owner checks what it did. Tested: four kinds, the cap, and repeatability — 6 tests, no clock, disk or backend. **Not built yet:** the dead-letter store, the manual requeue, the success/failure split in what a tick reports, and the event intake (S18.4).
+### Added — the tick accepts the queue (S18.3)
+- **`mind task tick --accept-queued`**: reads a subject's `queued` tasks, applies `planTick`'s caps (two runners, one browser task, the brake and the guard), starts the chosen ones through the same detached runner `--detach` uses, and writes `supervisor.json` (`mind/supervisor@1`, written atomically) with what started and what waits. `--dry-run` prints the plan and starts nothing; `--json` carries it. The guard asks this machine's model only when a queued task needs it (any other backend's readiness is the runner's, S18.2), reads the disk where the tasks live, and leaves the GPU and the port `null` — unknown, not bad. `src/task/supervisor-state.ts` reads the report back tolerantly: a missing or malformed file is no report, never an error.
+- Tested: the state round-trips and refuses a foreign or malformed file; three queued tasks at the CLI accept the two oldest and leave the third with its reason; an empty queue says nothing to carry on. **Not built yet:** the dead letter and a manual requeue (D-211's policy has no store), the split success/failure report, and the event intake (S18.4).
+### Added — the dead letter, and a person's requeue (S18.3 follow-up, D-211)
+- **A failed task that will not run again is set aside, with why** (`src/task/dead-letter.ts`, `mind/dead-letter@1`): the queue tick writes `dead/<id>.json` for a task that used up its three retries or whose failure has no automatic answer — classified conservatively from what the record shows (an interrupted or backend-less step is the machine's; a budget that ran out, or no step at all, is a setting; anything else is a step's action) — with its attempts, whether it is repeatable, and who repairs it. A task its owner stopped never gets one, and a task still under the retry cap is left alone.
+- **`mind task dead`** lists the letters; **`mind task requeue <id> <dir> --subject <id> --yes`** puts one back in the queue with a fresh runner count and a note on the record — and refuses a task that may already have acted, or one whose failure names no repair. Without `--yes` it says what it would do and changes nothing.
+- Tested: classification and set-aside rules, the store (write, list, read, remove; a foreign file is no letter), the CLI list and requeue with and without `--yes`. **Not built yet:** the split success/failure report and the event intake (S18.4).
 ### Added
 - **`mind key <agent-dir> --subject <id>` — the agent's own ed25519 keypair.** The first run makes it and
   prints the public key and a short fingerprint; every later run prints the same key and changes nothing. It is

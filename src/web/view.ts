@@ -132,7 +132,8 @@ export function approvalLists(
     approved: newest
       // Only what `turn --proposal` would run (`boundAction`, review of PR #29): a yes that names no action, a
       // malformed digest, or a record changed after the yes is in `needsReapproval`, never beside "Do it now".
-      .filter((p) => p.decision?.outcome === "approved" && p.usedByTurn === null && boundAction(p).ok)
+      // A task's yes queues it when it is given (D-215): it is never a turn to "Do it now".
+      .filter((p) => p.decision?.outcome === "approved" && p.usedByTurn === null && p.action.kind === "turn" && boundAction(p).ok)
       .map((p) => ({ id: p.id, what: p.what, decided: ago(p.decision!.at, now) })),
     refileable: refileable(inventory).map((p) => ({ id: p.id, what: p.what, spent: p.usedAt === null ? "" : ago(p.usedAt, now) })),
     needsReapproval: needsReapproval(inventory).map((p) => ({
@@ -164,6 +165,10 @@ export interface ViewState {
     readonly impact: string;
     readonly filed: string;
     readonly byAgent: boolean;
+    /** S18.10 (D-216): the A2A peer that asked, when a peer filed it; `null` otherwise. */
+    readonly byPeer: string | null;
+    /** S18.11 (D-215): a proposal that queues a task, its budget in words; `null` for one turn. */
+    readonly task: string | null;
     readonly chips: readonly Chip[];
   }[];
   readonly approved: readonly { readonly id: string; readonly what: string; readonly decided: string }[];
@@ -219,6 +224,8 @@ export interface SettingsState {
   readonly backends: readonly { readonly id: string; readonly available: boolean }[];
   /** What `mind web` was started with: the default the page's choice falls back to. */
   readonly defaultTurn: { readonly backend: string | null; readonly model: string | null };
+  /** S22.8: the scope every turn from this page runs in — what `mind web --scope` was given, else `worktree`. */
+  readonly turnScope: "worktree" | "machine";
   readonly chatUsers: readonly { readonly platform: string; readonly userId: string; readonly label: string; readonly told: boolean; readonly added: string }[];
   readonly peers: readonly { readonly name: string; readonly endpoint: string; readonly added: string }[];
   readonly guards: { readonly judge: string | null; readonly triage: boolean; readonly needles: number };

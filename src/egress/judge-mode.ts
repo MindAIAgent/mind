@@ -69,6 +69,10 @@ export const LOCAL_MODEL_ENV = "MIND_OLLAMA_MODEL";
 export type JudgePath =
   /** `mind a2a send`: a message to another agent. There is no local fallback, so kept in means not sent. */
   | "a2a-send"
+  /** `mind comment draft`: the words of a comment an agent signs for a market (S20.4, D-205). No local fallback: kept in means not signed. */
+  | "comment-draft"
+  /** `mind post draft`: the words of a post an agent signs for a market (S20.3, D-209). No local fallback: kept in means not signed. */
+  | "post-draft"
   /** A turn handed to a backend that is not this machine's own model. */
   | "cloud-turn"
   /** Proposal triage (`MIND_TRIAGE=jev`, `mind proposal triage`): the proposal's words go to TypeSafe, a hosted service. */

@@ -43,8 +43,8 @@ import { RESTRAINED } from "../support/restraint.ts";
 import { WORLD_CAUGHT, WORLD_LEXICON, WORLD_MISSED, WORLD_ORDINARY } from "./red-team.ts";
 
 const DEFAULT_HOST = "http://127.0.0.1:11434";
-const ALL_PATHS: readonly JudgePath[] = ["a2a-send", "cloud-turn", "chat", "bot"];
-const AUTO_PATHS: readonly JudgePath[] = ["a2a-send", "cloud-turn"];
+const ALL_PATHS: readonly JudgePath[] = ["a2a-send", "comment-draft", "cloud-turn", "chat", "bot"];
+const AUTO_PATHS: readonly JudgePath[] = ["a2a-send", "comment-draft", "cloud-turn"];
 /** The automatic paths and the third door a text leaves by to a hosted service: proposal triage. */
 const AUTO_PATHS_WITH_TRIAGE: readonly JudgePath[] = [...AUTO_PATHS, "triage"];
 const REQUIRED_PATHS: readonly JudgePath[] = ["chat", "bot"];

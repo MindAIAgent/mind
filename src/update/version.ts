@@ -16,7 +16,7 @@ import { join } from "node:path";
 /** The prefix of every release asset: `mind-linux-x64`. */
 const ASSET_PREFIX = "mind-";
 
-export const RELEASE_REPO = "bemindlabs/mind";
+export const RELEASE_REPO = "MindAIAgent/mind";
 export const RELEASES_URL = `https://api.github.com/repos/${RELEASE_REPO}/releases?per_page=20`;
 export const NO_CHECK_ENV = "MIND_NO_UPDATE_CHECK";
 /** One automatic check a day, at most. */

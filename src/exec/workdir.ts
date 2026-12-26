@@ -77,11 +77,35 @@ export function protectedPlaces(
   return [{ label: "the agent's repo", path: agentDir }, ...fixedPlaces(home, env)];
 }
 
+/**
+ * Where the desktop app keeps its workspaces: the native app's folder (`mind-desktop`) and the Electron app's it
+ * carried over (`Mind`). `MIND_DESKTOP_DATA_DIR` names another, as the app's own `--data` does.
+ *
+ * A red line at every level, because inside it are `workspaces.json`, every bot's page key (`keys/<role>.key`) and
+ * every bot's own repository — its soul, its memory, its consent. One bot reading another's key can open that bot's
+ * page and answer its proposals; reading its repo is identity bleed (I-3). Code the team shares belongs in the
+ * workspace's work folder, which is granted like any other directory (mind-dev #47).
+ */
+export function desktopDataRoots(home: string, env: Readonly<Record<string, string | undefined>>): readonly string[] {
+  const named = env["MIND_DESKTOP_DATA_DIR"];
+  if (named !== undefined && named !== "") return [named];
+  if (process.platform === "darwin") {
+    const support = join(home, "Library", "Application Support");
+    return [join(support, "Mind"), join(support, "mind-desktop")];
+  }
+  if (process.platform === "win32") {
+    const roaming = env["APPDATA"];
+    return roaming === undefined ? [] : [join(roaming, "Mind"), join(roaming, "mind-desktop")];
+  }
+  return [join(home, ".config", "Mind"), join(home, ".config", "mind-desktop")];
+}
+
 /** The places that are protected whatever the agent: state, credentials, and the tools' own logins. */
 export function fixedPlaces(home: string, env: Readonly<Record<string, string | undefined>>): readonly ProtectedPlace[] {
   return [
     { label: "Mind's data root", path: dataRoot(home, env) },
     { label: "Mind's state root", path: stateRoot(home, env) },
+    ...desktopDataRoots(home, env).map((path) => ({ label: "the desktop app's data folder", path })),
     { label: "~/.secrets", path: join(home, ".secrets") },
     { label: "~/.ssh", path: join(home, ".ssh") },
     { label: "~/.claude", path: join(home, ".claude") },

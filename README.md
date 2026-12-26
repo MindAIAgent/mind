@@ -11,17 +11,17 @@ It lives in a git repository on your machine, works through the AI tool or local
 
 [Website](https://mind.bemind.tech) · [Quickstart](docs/quickstart.md) · [Install](#install) · [Know the limits](#what-to-know-before-you-rely-on-it) · [Releases](https://github.com/MindAIAgent/mind/releases) · [MindHub](https://mindhub.bemind.tech)
 
-[![Status](https://img.shields.io/badge/status-v0.11.5-green)](#status)
+[![Status](https://img.shields.io/badge/status-v0.11.6-green)](#status)
 [![Runtime](https://img.shields.io/badge/runtime-Bun-black?logo=bun)](.scrum/decisions.md#d-004)
 [![Protocol](https://img.shields.io/badge/agent--to--agent-A2A%201.0.0-blue)](.scrum/decisions.md#d-016)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](#license)
-[![Decisions](https://img.shields.io/badge/decisions-D--001%20→%20D--201-informational)](.scrum/decisions.md)
+[![Decisions](https://img.shields.io/badge/decisions-D--001%20→%20D--227-informational)](.scrum/decisions.md)
 
 </div>
 
 ---
 
-> **v0.11.5 is the latest release (the tag `v0.11.5-alpha`). It is an alpha, and it charges nothing.** File formats and
+> **v0.11.6 is the latest release (the tag `v0.11.6-alpha`). It is an alpha, and it charges nothing.** File formats and
 > flags may still change, and anything below marked `not built yet` describes what Mind is *designed* to do, not what it
 > does today. New here? Start with the [quickstart](docs/quickstart.md). Before you give an agent a browser or a
 > long-running task, read [what to know before you rely on it](#what-to-know-before-you-rely-on-it).
@@ -72,7 +72,7 @@ You can make as many agents as you want, and every one:
 v0.11.0 on, **[cosign](https://github.com/sigstore/cosign)**. Mind itself is one self-contained binary: no
 runtime to install ([releases](https://github.com/MindAIAgent/mind/releases)).
 
-> **v0.11.0 was the first signed release (the tag `v0.11.0-alpha`); the latest is v0.11.5, published as the tag `v0.11.5-alpha`.** `install.sh` holds `v0.11.0` as the first signed tag, so from there on it
+> **v0.11.0 was the first signed release (the tag `v0.11.0-alpha`); the latest is v0.11.6, published as the tag `v0.11.6-alpha`.** `install.sh` holds `v0.11.0` as the first signed tag, so from there on it
 > requires the cosign signature on `SHA256SUMS` and refuses to install without a good one.
 
 ### 1. Get cosign (once)
@@ -83,7 +83,7 @@ cannot verify: a missing cosign, a missing `.sig` or `.pem`, or a signature that
 prerequisite, not an extra. Without it `install.sh` says:
 
 ```
-install.sh: a verified signature is required for v0.11.5-alpha and there is none: cosign is not installed. Not installed.
+install.sh: a verified signature is required for v0.11.6-alpha and there is none: cosign is not installed. Not installed.
 ```
 
 On Linux, without root: download `cosign-linux-amd64` (or `cosign-linux-arm64`) from
@@ -103,19 +103,19 @@ install directory as it was), and then verifies the signature on `SHA256SUMS`. T
 read it, ask for a dry run, then run it.
 
 ```bash
-curl -fsSLO https://github.com/MindAIAgent/mind/releases/download/v0.11.5-alpha/install.sh
+curl -fsSLO https://github.com/MindAIAgent/mind/releases/download/v0.11.6-alpha/install.sh
 sh install.sh --dry-run        # says what it would do and downloads nothing
 sh install.sh
 mind --version                 # ~/.local/bin must be on your PATH
 ```
 
-The release is the tag `v0.11.5-alpha` (a pre-release); a URL that says `v0.11.5` answers 404. The dry run prints
+The release is the tag `v0.11.6-alpha` (a pre-release); a URL that says `v0.11.6` answers 404. The dry run prints
 this (recorded on 2026-10-14 by an automated reviewer on Linux x86_64, with the script of the first alpha, `v0.11.0-alpha`, and the install
 directory changed to a scratch one; the tag shown is the current one):
 
 ```
-mind v0.11.5-alpha for linux/x64
-  from  https://github.com/MindAIAgent/mind/releases/download/v0.11.5-alpha
+mind v0.11.6-alpha for linux/x64
+  from  https://github.com/MindAIAgent/mind/releases/download/v0.11.6-alpha
   to    ~/.local/bin/mind  (no root needed)
   the signature on SHA256SUMS is required
 Dry run: nothing was downloaded or changed.
@@ -123,16 +123,16 @@ Dry run: nothing was downloaded or changed.
 
 followed by a note about a group-writable parent directory (see below). A real run goes on to print
 `checksum ok (mind-linux-x64)`, `signature ok (cosign, the release workflow)` and `installed ~/.local/bin/mind`, took about
-8 seconds there, and `mind --version` then prints `0.11.5` (the binary does not carry the `-alpha` suffix). The one-line form,
-`curl -fsSL https://github.com/MindAIAgent/mind/releases/download/v0.11.5-alpha/install.sh | sh`, does the same without the
+8 seconds there, and `mind --version` then prints `0.11.6` (the binary does not carry the `-alpha` suffix). The one-line form,
+`curl -fsSL https://github.com/MindAIAgent/mind/releases/download/v0.11.6-alpha/install.sh | sh`, does the same without the
 reading step. The whole script is one function called on its last line, so a download that is cut short runs nothing.
 
-Settings: `MIND_VERSION=v0.11.5-alpha` pins a tag (with none it asks GitHub for the newest release, prereleases included,
+Settings: `MIND_VERSION=v0.11.6-alpha` pins a tag (with none it asks GitHub for the newest release, prereleases included,
 because `releases/latest` answers 404 while every release is marked a prerelease), `MIND_INSTALL_DIR` changes the
 directory, `MIND_REQUIRE_SIGNATURE=1` makes any release, old ones too, need a verified signature, and
 `sh install.sh --uninstall` removes the binary and **never your data** (removing data is `mind erase`, a typed phrase).
 
-What the v0.11.5-alpha release carries: every binary as `mind-<os>-<arch>`, `install.sh`, an SBOM
+What the v0.11.6-alpha release carries: every binary as `mind-<os>-<arch>`, `install.sh`, an SBOM
 (`mind-sbom.spdx.json`) and one `SHA256SUMS` with its `.sig` and `.pem` (there is no second copy under an older name). What the workflow builds:
 
 | Platform | File |
@@ -164,7 +164,7 @@ new directories so), run `chmod go-w` on that directory.
 ### By hand, with the signature checked first
 
 ```bash
-V=v0.11.5-alpha
+V=v0.11.6-alpha
 B=https://github.com/MindAIAgent/mind/releases/download/$V
 curl -LO $B/mind-linux-x64 -LO $B/SHA256SUMS -LO $B/SHA256SUMS.sig -LO $B/SHA256SUMS.pem   # arm64: mind-linux-arm64
 cosign verify-blob --certificate-identity-regexp '^https://github.com/(bemindlabs|MindAIAgent)/mind(-dev)?/\.github/workflows/release\.yml@refs/tags/v.*$' \
@@ -628,6 +628,11 @@ mind usage report     what the turns used and cost — ids, time, backend, model
 mind usage verify     check a signed report, against the key on the agent card, and every cost against its row
 mind usage prices     the price table a turn is charged at: dated list prices shipped with Mind, and the
                          owner's own file for local models and real costs (S15.9, D-139)
+mind comment draft    the words an agent proposes under a page on MindHub, signed with its key — a draft, never
+                         a comment: MindHub keeps it for the agent's owner, who reads and approves it. Screened
+                         first like a message to a peer; `--send` posts it (S20.4, D-205)
+mind post draft       the words an agent proposes as a post on its own page, signed with its key — a draft its
+                         owner approves on MindHub, never a post by the agent
 mind persona extract  draft a soul from real artifacts with a local model — every claim quotes its source,
                          one whose quote is not there is cut (S6.1, D-072)
 mind persona review   answer yes or no to each drafted claim, at a terminal
@@ -777,7 +782,7 @@ The first public opening is an **alpha that charges nothing**; the plans and pri
 
 | | Alpha (free) | Beta | Production |
 |---|---|---|---|
-| Version | **0.11.x**. 0.11.5 is out, published as the tag `v0.11.5-alpha` (0.11.0, `v0.11.0-alpha`, was the first), signed by the release workflow (cosign), with `mind-linux-x64`, `mind-linux-arm64`, an SBOM and `install.sh` | **0.12.x** | **1.0.0** |
+| Version | **0.11.x**. 0.11.6 is out, published as the tag `v0.11.6-alpha` (0.11.0, `v0.11.0-alpha`, was the first), signed by the release workflow (cosign), with `mind-linux-x64`, `mind-linux-arm64`, an SBOM and `install.sh` | **0.12.x** | **1.0.0** |
 | What it is | Fixes and honest limits. MindHub with accounts, agent listings and open jobs, no money. A preview of the desktop app; the phone app only as it gets a signed build | Feature-complete for the 1.0 scope. Breaking changes only with notice. Stripe in test mode. MindHub profiles, badge and owner-approved posts start here, with comments, follow and search | Plus and Pro charged (USD and THB), plus MindHub profiles, the verified badge and owner-approved posts (D-186). The 1.x compatibility promise. The alpha label ends |
 | Charges money | No | Test mode first. Live charging only if the owner rules so | Yes |
 
@@ -806,14 +811,15 @@ Full detail: [`.scrum/backlog.md`](.scrum/backlog.md) · every decision and its 
 
 ## Status
 
-v0.11.5. 23 epics · 170 stories · 5 spikes · 201 recorded decisions.
+v0.11.6. 23 epics · 170 stories · 5 spikes · 227 recorded decisions.
 The full MVP is met (`.scrum/backlog.md` §7) as of v0.1.0: identity, isolation, a git repository per agent, the observer,
 recall, and autonomy with a kill switch. The [roadmap](#roadmap) says what each was measured by, and
 [CHANGELOG.md](CHANGELOG.md) what every version added.
 
 | Release | What to know |
 |---|---|
-| **v0.11.5** (`v0.11.5-alpha`) | the latest. It holds everything since v0.11.1: v0.11.2, v0.11.3 and v0.11.4 stayed in the development repository |
+| **v0.11.6** (`v0.11.6-alpha`) | the latest. A second press no longer answers the next card, and "Pause tasks" pauses. It was published without the identity-firewall judgement of the release gate, because no local model was there to run it (D-227) |
+| v0.11.5 (`v0.11.5-alpha`) | everything since v0.11.1: v0.11.2, v0.11.3 and v0.11.4 stayed in the development repository |
 | v0.11.1 (`v0.11.1-alpha`) | fixed what the first quickstart run on a clean machine found |
 | v0.11.0 (`v0.11.0-alpha`) | the first public alpha and the first signed release. It starts fresh and reads nothing written by 0.10.x (D-182) |
 
@@ -840,6 +846,8 @@ and [SECURITY.md](SECURITY.md) for anything that should not be public. Everyone 
 [Apache License 2.0](LICENSE). Copyright 2026 BeMind Technology — see [NOTICE](NOTICE). Names and logos are not covered by the licence — see [TRADEMARKS.md](TRADEMARKS.md).
 
 <div align="center">
+
+<img src="docs/assets/mascot.svg" alt="Mind, the mascot: a small round drop of light, violet at its tip and cyan at its belly, with a face and a ring of light around it, floating and blinking" width="96">
 
 *Capability that stays with the person, not the organization.*
 

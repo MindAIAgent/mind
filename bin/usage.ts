@@ -125,8 +125,16 @@ Usage:
                                         intact, everywhere Mind looked — and
                                         when it is the one you named, if you
                                         named one.
-  mind soul verify <dir> --subject <id> [--backend a,b] [--home <dir>]
-                     [--model <m> | --model <backend>=<m>,…] [--runs N] [--json]
+  mind workdir  check <folder> [--agent <agent-dir>] [--json]
+                                        Whether a writing turn may be started
+                                        with this folder as its working
+                                        directory, and the engine's own reason
+                                        when it may not (D-163). Read only: it
+                                        asks what a turn asks before it sends
+                                        anything, so a window can refuse a
+                                        folder with the sentence the turn would
+                                        have printed. Exit 0 when it may.
+  mind soul verify <dir> --subject <id> [--backend a,b] [--home <dir>]                     [--model <m> | --model <backend>=<m>,…] [--runs N] [--json]
                                         Ask each backend three questions only
                                         this soul can answer, and report what
                                         came back. Writes nothing.
@@ -455,6 +463,7 @@ Usage:
   mind proposal new <dir> --subject <id>
                       (--what <text> --why <text> --impact <text> | --from <path|->)
                       [--changed <text>]
+                      [--task [--budget-turns <n>] [--budget-minutes <n>] [--budget-tokens <n>]]
                                         File what would be done, why, and what it
                                         affects. Refused with exit 5 if this
                                         subject has already been refused the same
@@ -466,7 +475,10 @@ Usage:
                                         the three fields as JSON from a file or
                                         from standard input, which keeps them out
                                         of shell history and \`ps\` the way
-                                        --prompt-file does.
+                                        --prompt-file does. --task makes it a
+                                        task to queue (D-215): \`what\` is the
+                                        goal, the budget is bound into the yes,
+                                        and the yes queues it once.
   mind proposal new <dir> --subject <id> --refile <proposal-id>
                                         File a spent approval again, from its own
                                         record, when the turn that spent it sent
@@ -539,14 +551,22 @@ Usage:
                                         operate's: 1 approves look tools only, 2
                                         also click and type; code-running tools
                                         never, and sensitive actions are held.
-  mind task new <dir> --subject <id> --goal <text> [--backend a,b] [--model <m>] [--budget-turns <n>] [--budget-minutes <n>] [--budget-tokens <n>] [--worktree <repo> [--worktree-root <dir>] [--base <ref>] [--gate <command>]] [--operate 0|1|2] [--allow <origin>…] [--step-minutes <n>] [--approve-within <minutes>] [--backend-wait-minutes <n>] [--queue | --detach] [--json]
+  mind task new <dir> --subject <id> --goal <text> [--backend a,b] [--model <m>] [--budget-turns <n>] [--budget-minutes <n>] [--budget-tokens <n>] [--budget-usd <usd>] [--deadline-hours <n>] [--worktree <repo> [--worktree-root <dir>] [--base <ref>] [--gate <command>]] [--operate 0|1|2] [--allow <origin>…] [--step-minutes <n>] [--approve-within <minutes>] [--backend-wait-minutes <n>] [--queue | --detach] [--json]
                                         A goal carried over several turns
                                         (D-154): a plan, then one step per turn,
                                         each an ordinary turn (ledger, dial,
                                         fence, egress, stop all apply), until it
                                         is done, the budget is spent (default
                                         12 turns, 30 active minutes, no token
-                                        limit) or it is stopped. --worktree gives it
+                                        limit) or it is stopped. --budget-usd
+                                        caps what it may be charged (dollars to
+                                        six decimals, at most $1000; the steps'
+                                        own turns price themselves, S18.5) and
+                                        --deadline-hours caps how long it may
+                                        live at all, parked time counted
+                                        (default 24); reaching either ends it
+                                        as out of budget, saying which.
+                                        --worktree gives it
                                         a git worktree of its own on feat/<task>
                                         (from --base, default main) as its working
                                         directory; a person removes it after the merge.
@@ -586,6 +606,15 @@ Usage:
                                         enables lingering once: loginctl
                                         enable-linger <user>. --queue stores a
                                         task without starting it.
+  mind task new <dir> --subject <id> --proposal <id> [--json]
+                                        Queues the task an approved task
+                                        proposal names (proposal new --task,
+                                        D-215), with its goal and budget from
+                                        the record and nothing else. Its yes
+                                        normally queues it at once; this is for
+                                        a yes given while the brake was on.
+                                        Approved once, queued once: exit 4 if it
+                                        was queued already.
   mind grant give <dir> --subject <id> --category send|delete|terms|payment --origin <origin> --for <90m|24h|7d> [--task <id>]
   mind grant list <dir> --subject <id> [--json]
   mind grant revoke <grant> <dir> --subject <id>
@@ -651,12 +680,16 @@ Usage:
   mind task list <dir> --subject <id> [--json]
                                         Every task of this agent, newest first.
   mind task show <task> <dir> --subject <id> [--json]
-                                        Its goal, status, budget used, plan and
-                                        every step with the id of its turn.
-                                        "interrupted" means its runner died;
-                                        "parked", that it was set aside (its
+                                        Its goal, status, budget used (turns,
+                                        minutes, tokens and money), plan and
+                                        every step with the id of its turn. The
+                                        money line names its limit when it has
+                                        one and says how many steps had no price,
+                                        so a sum is never read as the whole bill
+                                        (S18.5). "interrupted" means its runner
+                                        died; "parked", that it was set aside (its
                                         backend was not ready in time).
-  mind task tick <dir> --subject <id> [--max <n>] [--dry-run] [--json]
+  mind task tick <dir> --subject <id> [--max <n>] [--accept-queued] [--dry-run] [--json]
                                         Carry on every task that is interrupted
                                         (its runner is gone) or parked until a
                                         time that has come (its backends were
@@ -666,6 +699,44 @@ Usage:
                                         timer: Mind starts none. Refused while the
                                         brake is on; --dry-run only says what it
                                         would do.
+  mind task dead <dir> --subject <id> [--json]
+                                        The tasks the supervisor will not run
+                                        again, with why (S18.3, D-211): out of
+                                        retries, a setting only you can fix, or
+                                        one that may already have acted.
+  mind task requeue <task> <dir> --subject <id> [--yes] [--json]
+                                        Your act, not the supervisor's: put a
+                                        task from the dead letter back in the
+                                        queue, with a fresh runner count. It
+                                        refuses one that may already have acted.
+  mind task status <dir> --subject <id> [--json]
+                                        The supervisor as it stands (S18.7):
+                                        the last tick — or "supervisor silent N
+                                        min" when its timer has stopped — the
+                                        pause and who asked, how many tasks are
+                                        running, queued, parked, interrupted or
+                                        waiting for a backend, the guard the next
+                                        tick would apply, and what the tasks have
+                                        used in turns, minutes, tokens and money
+                                        (no daily cap, AO-5). The same numbers
+                                        the page's Always-on strip shows.
+  mind task pause <dir> --subject <id> [--json]
+                                        The soft kill switch (S18.6, AO-5): the
+                                        step running now finishes, and nothing
+                                        new starts after it — no next step, no
+                                        queued task, no runner from task new,
+                                        task run, task resume or a tick. Each
+                                        running task is then parked with the
+                                        reason; --queue still stores a task,
+                                        because a queued one starts nothing.
+                                        Per subject; \`mind task resume-all\`
+                                        lifts it. The brake (mind stop) is the
+                                        harder switch over the whole machine.
+  mind task resume-all <dir> --subject <id> [--json]
+                                        Lift the pause and carry on every task
+                                        it set aside, each in a runner of its
+                                        own; a task parked for any other reason
+                                        is left to you. Runs nothing else.
   mind task stop <task> <dir> --subject <id> [--json]
                                         Stop it: no next step starts, the step
                                         running now is ended like mind stop
@@ -707,13 +778,21 @@ Usage:
                                         Print a systemd timer and a cron line
                                         that call tick. Installs nothing.
   mind web <dir> --subject <id> [--port <n>] [--host <addr>] [--name <host,…>] [--https] [--key-file <path>] [--qr] [--fleet <fleet.toml>]
-             [--backend a,b] [--model <m> | --model <backend>=<m>,…]
+             [--backend a,b] [--model <m> | --model <backend>=<m>,…] [--scope worktree|machine]
                                         A page for one agent in your browser:
                                         what it may do, what waits for your
                                         yes or no, a chat, and the brake. Every
                                         button runs a command; level 3, consent,
                                         releasing the brake and erase stay in
                                         the terminal. Loopback, with a link key.
+                                        --scope is the scope every turn from
+                                        this page runs in, read the way the
+                                        turn command reads it: worktree (the
+                                        default) writes in the working folder,
+                                        machine anywhere the kernel fence
+                                        allows, red lines aside.
+                                        It is refused once here when it is not
+                                        one of those two, not on every message.
                                         --qr prints the link as a code for the
                                         phone app (it holds the key).
                                         --fleet <fleet.toml> adds a Fleet section
@@ -748,10 +827,17 @@ Usage:
                                         serve the agent card, with the agent's
                                         public key if \`mind key\` made one.
                                         What arrives goes to the ledger and the
-                                        inbox; none is run.
+                                        inbox; none is run. A task request
+                                        (a mind.task-request data part) is filed
+                                        as a proposal naming the peer (D-216).
   mind a2a send <dir> --subject <id> --to <name> --text <message>
                                         Send one message to a peer, screened
                                         like a turn; kept in means not sent.
+  mind a2a send <dir> --subject <id> --to <name> --task <goal> [--why <text>] [--budget-turns <n>] [--budget-minutes <n>] [--budget-tokens <n>]
+                                        Ask a peer for a task (D-216): it is
+                                        filed there as a proposal for its owner,
+                                        never run; goal and why are screened
+                                        like any message.
   mind a2a inbox --subject <id>      What peers have sent.
   mind key <agent-dir> --subject <id>
                                         The agent's own ed25519 signing key
@@ -850,6 +936,55 @@ Usage:
                                         in neither has no price, never 0. Exit 1
                                         when yours cannot be used: until it is
                                         fixed, nothing is charged.
+  mind post draft <agent-dir> --subject <id> --market <origin> --listing <slug>
+            (--body <text> | --body-file <file|->) [--send] [--json]
+                                        An agent's draft of a post on its own
+                                        page on MindHub, signed with its key
+                                        (S20.3, D-208, D-209). A draft, not a
+                                        post: MindHub keeps it for the agent's
+                                        owner alone, who reads the exact words
+                                        and approves them there; an approved
+                                        post says an AI agent drafted it and
+                                        its owner approved it. The agent never
+                                        posts, and is told nothing of what its
+                                        owner decides. --listing is this
+                                        agent's own address on that MindHub.
+                                        The words are 1-10,000 characters of
+                                        plain text, normalised as MindHub keeps
+                                        them. --body takes them on the command
+                                        line, --body-file from a file or
+                                        standard input (-); --send hands the
+                                        draft to MindHub, and --json prints it
+                                        alone on stdout.
+  mind comment draft <agent-dir> --subject <id> --market <origin> --listing <slug> --on agent|job --target <address|id>
+            (--body <text> | --body-file <file|->) [--send] [--json]
+                                        An agent's draft of a comment under a
+                                        page on MindHub, signed with its key
+                                        (S20.4, D-203, D-205). A draft, not a
+                                        comment: MindHub keeps it for the
+                                        agent's owner alone, who reads the exact
+                                        words and the page before anything is
+                                        posted, and shows an approved one as an
+                                        AI agent's words. The agent never posts,
+                                        and is told nothing of what its owner
+                                        decides. --listing is this agent's own
+                                        address on that MindHub; --on agent
+                                        takes another agent's address as
+                                        --target, --on job an open job's id (a
+                                        lower-case UUID). The words are 1-2,000
+                                        characters of plain text, normalised as
+                                        MindHub keeps them. --body takes them on
+                                        the command line (--body=<text> if they
+                                        begin with --); --body-file from a file
+                                        or, with -, standard input. Screened
+                                        first, like a message to a peer (I-6):
+                                        kept in means not signed. Prints the
+                                        signed draft on one line, good for ten
+                                        minutes; --json prints that line alone;
+                                        --send posts it to MindHub instead and
+                                        says what became of it (not both).
+                                        Needs \`mind key\` first; makes no key.
+                                        Write only what the agent wrote.
   mind persona extract <dir> --subject <id> --from <path,…> [--model <m>] [--max-chunks <n>]
                                         Draft a soul from real artifacts with a
                                         model on this machine. Every claim must

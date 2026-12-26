@@ -52,16 +52,21 @@ export function tail(stderr: string, lines = 3): string {
 }
 
 /** What `turn --json` printed, read for a step. A stdout that is not JSON is a turn with no answer. */
-export function readTurnJson(stdout: string): { readonly text: string; readonly turnId: string | null; readonly backend: string | null; readonly model?: string | null; readonly tokens: number | null; readonly why?: string } {
+export function readTurnJson(stdout: string): { readonly text: string; readonly turnId: string | null; readonly backend: string | null; readonly model?: string | null; readonly tokens: number | null; readonly costUsdMicros: number | null; readonly why?: string } {
   let parsed: Record<string, unknown>;
   try {
     parsed = JSON.parse(stdout) as Record<string, unknown>;
   } catch {
-    return { text: "", turnId: null, backend: null, tokens: null };
+    return { text: "", turnId: null, backend: null, tokens: null, costUsdMicros: null };
   }
   const usage = (parsed["evidence"] as { usage?: { input?: unknown; output?: unknown } } | undefined)?.usage;
   const input = typeof usage?.input === "number" ? usage.input : null;
   const output = typeof usage?.output === "number" ? usage.output : null;
+  // S18.5 (AO-6): the turn prices itself against the tables in force and says so in `cost` — the same figure its
+  // ledger line carries. A turn it could not price has `cost: null` and a `not_charged` reason; the step counts it
+  // as unknown rather than as 0.
+  const cost = parsed["cost"] as { usd_micros?: unknown } | null | undefined;
+  const micros = typeof cost?.usd_micros === "number" && Number.isSafeInteger(cost.usd_micros) && cost.usd_micros >= 0 ? cost.usd_micros : null;
   const raw = (parsed["evidence"] as { raw?: unknown } | undefined)?.raw;
   const route = typeof parsed["route"] === "string" ? parsed["route"] : "";
   return {
@@ -72,6 +77,7 @@ export function readTurnJson(stdout: string): { readonly text: string; readonly 
     backend: typeof parsed["backend"] === "string" ? parsed["backend"] : null,
     model: typeof parsed["model"] === "string" && parsed["model"] !== "" ? parsed["model"] : null,
     tokens: input === null && output === null ? null : (input ?? 0) + (output ?? 0),
+    costUsdMicros: micros,
   };
 }
 

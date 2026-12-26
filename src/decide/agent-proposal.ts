@@ -12,7 +12,19 @@
  * The format is a fenced block with its own language tag, because it survives
  * every backend's markdown and is unambiguous to find: a model that writes
  * JSON in prose has not filed anything.
+ *
+ * A block may also carry `"task": {"turns": n, "minutes": n}` (S18.11, D-215):
+ * the ask is then a task to queue, with that budget, and a person's yes queues
+ * it once. This is how a level-1 trigger such as a daily look asks for longer
+ * work without starting it. A `task` that is not a budget a task may have makes
+ * the block unreadable — filed as nothing, not as a one-turn ask.
  */
+
+import { DEFAULT_BUDGET, MAX_MINUTES, MAX_TURNS } from "../task/budget.ts";
+import type { TaskBudgetAsked } from "./proposals.ts";
+
+/** The most tokens a task ask may name (as `task new --budget-tokens`). */
+const MAX_TOKENS = 1_000_000_000;
 
 /** The fence's language tag. */
 export const PROPOSAL_FENCE = "mind-proposal";
@@ -30,6 +42,7 @@ export const PROPOSE_INSTRUCTION = [
   '{"what": "the action, in one sentence", "why": "the reason", "impact": "what it would change or affect"}',
   "```",
   "",
+  'For longer work to be queued as a task rather than done in one turn, add "task": {"turns": 5, "minutes": 20} to the block.',
   "The owner will approve or refuse each one. If nothing needs doing, write no block.",
 ].join("\n");
 
@@ -38,6 +51,26 @@ export interface AgentAsk {
   readonly what: string;
   readonly why: string;
   readonly impact: string;
+  /** A task to queue with this budget, rather than one turn (D-215). */
+  readonly task?: TaskBudgetAsked;
+}
+
+/** A block's `task` as a budget, `undefined` when it has none, or `null` when it is not one a task may have. */
+function taskOf(raw: unknown): TaskBudgetAsked | undefined | null {
+  if (raw === undefined) return undefined;
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+  const fields = raw as Record<string, unknown>;
+  if (Object.keys(fields).some((key) => !["turns", "minutes", "tokens"].includes(key))) return null;
+  const whole = (key: string, max: number, fallback: number | null): number | null | false => {
+    const value = fields[key];
+    if (value === undefined) return fallback;
+    return typeof value === "number" && Number.isSafeInteger(value) && value >= 1 && value <= max ? value : false;
+  };
+  const turns = whole("turns", MAX_TURNS, DEFAULT_BUDGET.turns);
+  const minutes = whole("minutes", MAX_MINUTES, DEFAULT_BUDGET.minutes);
+  const tokens = whole("tokens", MAX_TOKENS, DEFAULT_BUDGET.tokens);
+  if (turns === false || minutes === false || tokens === false || turns === null || minutes === null) return null;
+  return { turns, minutes, tokens };
 }
 
 /** What was found in an answer. */
@@ -72,11 +105,12 @@ export function extractAsks(text: string): AgentAsks {
     const what = field("what");
     const why = field("why");
     const impact = field("impact");
-    if (what === undefined || why === undefined || impact === undefined) {
+    const task = taskOf((raw as Record<string, unknown> | null)?.["task"]);
+    if (what === undefined || why === undefined || impact === undefined || task === null) {
       unreadable += 1;
       continue;
     }
-    asks.push({ what, why, impact });
+    asks.push({ what, why, impact, ...(task === undefined ? {} : { task }) });
   }
   return { asks, unreadable };
 }

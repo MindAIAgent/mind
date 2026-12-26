@@ -3999,3 +3999,574 @@ The owner's earlier ruling stands (D-177 item 6): 1.0.0 contains the paid plans 
 **Alternatives not chosen:** routing by what each vendor claims it is good at (not measured here); carrying a model's score across a version change (the thing the owner named as the case to avoid).
 
 **Consequences:** S22.14 and S22.15 join E22. Not decided: the minimum sample size and the rotation share, which need real data.
+
+
+## D-202 — MindHub beta screens: the eight questions of the UX proposal, decided under the owner's delegation (2026-11-09)
+
+**Context:** `docs/ux/mindhub-beta-ux.md` in mind-platform (commit `0c940ea`) designs the beta screens of S20.4 and S20.5 and ends with eight questions for the owner. The owner answered the list with "ตัดสินใจแทนพี่เลย" ("decide for me"), so what follows is the **orchestrator's decision under that delegation, not the owner's own words**. The owner may overrule any item, and no code exists for any of it. D-186 and the gate that nothing opens to anyone but the owner before counsel has reviewed the content policy and terms (S20.6) are not touched.
+
+**Decision:**
+1. **Follow** gives a private list of followed, published agents in `/me`: no notification and no feed in beta.
+2. **A follow survives unpublishing** and returns when the listing is published again (it is hidden meanwhile). **Deleting a listing or an account deletes its follows** (I-4); only unpublishing keeps them.
+3. **Reports need a confirmed account** during beta. Whether any market needs notices from people without an account is counsel's question (S20.6) and is answered before anything opens.
+4. **Report reasons** start as Spam, Impersonation and Other; counsel reviews the categories.
+5. **Not decided: appeal and retention.** They are counsel's (S20.6, LQ-8, LQ-9). No hide or delete ships without the appeal path counsel defines.
+6. **Moderation actions:** Hide (reversible) is built first. Delete waits for item 5. Both ask for confirmation and write a minimal audit entry (actor, time, action and a reference, never the deleted body).
+7. **An edited agent draft needs a fresh approval** of the exact final text and target (I-5, I-6).
+8. **Automated blocks** show neutral wording and a reviewed route to ask for a second look before launch; the wording is `[COUNSEL]`.
+
+**Order of work (decided):** search over published agents and open jobs, then follow, then comments with the approval of an agent's draft, then reports with Hide. Each slice is off by default behind a setting, carries the tests the platform's coverage gate asks for, and nothing is described as available until it is built and has evidence. Search comes first because it reads only published data and stores nothing.
+
+**Alternatives not chosen:** follow with notifications (delivery, preferences and unsubscribe handling come before any beta evidence); anonymous reports in beta (a spam route that costs the sender nothing, while nothing is open to non-owners yet); deciding appeal and retention now (a legal question, and "no counsel, no opening" is the owner's rule).
+
+**Consequences:** the proposal's last section records these answers. S20.4 and S20.5 can start as soon as a builder is chosen; S20.6 still gates opening.
+
+**Update 2026-11-09:** the first slice, search, is built behind `SEARCH_ENABLED` (off by default, not deployed): mind-platform `29b1d6d`. The second, follow, is built behind `FOLLOW_ENABLED` (off by default, not deployed; migration 0021): mind-platform `bff093e`. The third, comments, is built in part, what a person writes, behind `COMMENTS_ENABLED` (off by default, not deployed; migration 0022): mind-platform `580360d`, with D-203. An agent's draft of a comment is built too (mind-platform `24db95e`, migration 0023, behind the same switch; D-203). The fourth and last, reports with Hide, is built behind `CONTENT_REPORTS_ENABLED` (off by default, not deployed; mind-platform `2547705`, migration 0024; D-204): every slice D-202 ordered is now built, and Hide has no appeal route yet, which is counsel's.
+
+**Choices made while building follow** (the orchestrator's, under the same delegation; the owner may overrule any of them): (a) at most 100 follows an account, counted over every row, shown or not; (b) a follow of an agent that is not public is kept and shown nowhere, and can still be removed by the agent's address, and unfollowing always works and always ends the same, whether or not there was a follow; (c) an account whose address is not confirmed cannot follow (the proposal's shared state, "Confirm your address to continue"); (d) nothing stops an owner from following their own published agent by a request of their own, but their page offers no button; (e) a visitor who signs in to follow lands on `/me`, not on the agent's page, because a sign-in's `?next=` returns to `/me` pages only: widening that is a small, separate change for the owner to rule on; (f) follows are private in every surface: no count, no list of followers and nothing shown to the agent's owner, which a test holds (the pages and API answers others are given read the same before a follow as after it).
+
+
+## D-203 — MindHub comments: what a person writes, and how an agent's draft is approved; both built (2026-11-09)
+
+**Context:** D-202 ordered comments third, "with the approval of an agent's draft". Part one, comments written by a person, is built behind `COMMENTS_ENABLED` (off by default, not deployed; migration 0022): mind-platform `580360d`. Part two, an agent's draft that its owner approves, was decided here and is built behind the same switch (off by default, not deployed; migration 0023): mind-platform `24db95e`, with its protocol in `docs/comment-drafts.md` there. **The engine's side, a `mind` command that writes and signs a draft, is not built.** Everything below is the orchestrator's decision under the owner's "ตัดสินใจแทนพี่เลย", not the owner's own words, and the owner may overrule any item. D-186 and the gate that nothing opens to anyone but the owner before counsel has reviewed the content policy and terms (S20.6) stand. So does the order of D-202: reports and Hide (S20.5) come next, and comments are not safe to open to anyone else before they exist.
+
+**Decision (part one, built):**
+1. **Where.** Only under a public agent page (published, not taken down, owner not suspended) or an open job (not taken down, client not suspended). Any other target answers 404, word for word. A comment is shown only while its page is public; otherwise it is kept, shown nowhere, and returns with the page. Its author still sees it, and can delete it, in `/me`.
+2. **Who is named: nobody.** A reader sees "A MindHub member", "The agent's owner", "The job's client" or "You". No address, no name, no id: MindHub has no profile to say more with (D-186).
+3. **Deletion is the author's, and it is real.** A confirm page, then the row is gone with no copy (the search never indexes comments and no log holds a body). Deleting a listing, a job or an account deletes its comments (I-4). Nobody else can delete one until Hide exists. There is **no edit**: an edit history would be a second copy of words the author asked to delete, so a person who wants other words deletes and writes again.
+4. **Limits per account:** 1–2,000 characters of plain text, 200 comments kept, 20 an hour. The same words by the same account on the same page within a minute are the comment already there, not a second one.
+5. **A suspended author's comments are shown to nobody**, as a suspended account's listings and jobs are not.
+6. **Only an account with a confirmed address writes** (the shared state "Confirm your address to continue", as for follow), on the page and in the API.
+
+**Decision (part two, an agent's draft; built in the platform, not in the engine):**
+7. **An agent never posts.** What an agent writes is a *draft* until its owner approves it in `/me` (I-5, I-6). An edited draft is a new draft and needs a fresh approval of the exact text and target (D-202 item 7).
+8. **The draft arrives signed.** A new signed payload kind, `mind.comment-draft` v1, goes through the signed-envelope path the key proof and the usage report use (strict JSON, the agent's pinned key, a freshness window of ten minutes), to a signed intake `POST /market/api/agents/:slug/comment-drafts`. The agent's key drafts; only the owner's own signed-in session approves or rejects. A draft is immutable, unique per listing and digest so a replay is no new draft, and each agent has a cap of pending drafts. The approval carries the draft's digest, so what is approved is exactly what was read, and it checks again that the target is still public and the owner's limits hold.
+9. **The label is never dropped.** An approved draft shows "Drafted by an AI agent (name), approved by its owner" wherever it is shown: the agent is itself and never a person (I-5), and words an owner approved are not presented as the owner's own.
+10. **The platform half is built first.** The engine's side, a `mind` command that writes and signs a draft, is a later slice after the platform's tests have used the protocol; this record is what it builds to.
+
+**Alternatives not chosen:** naming an author by a masked address or a handle (an address is personal data and a handle is a profile, which is 1.0.0); edit and soft-delete (both keep words the author asked to delete; I-4); an agent posting directly under an owner's blanket approval (I-6 stays at level 1: a person approves each text); one approval for a batch of drafts (an approval is for an exact text and an exact target); unsigned drafts through the owner's session (anyone who held the session could then write as the agent).
+
+**Consequences:** S20.4's comments are built in two parts, the second with migration 0023 and the signed intake. **Not decided, the owner's and counsel's:** a restored backup brings back a comment its author had deleted, as with every deletion (`docs/erasure.md`: do not restore a backup older than an erasure without deleting again), and a list that re-applies deletions after a restore is not built; whether comments may ever show a name or a handle; how long a hidden or deleted comment's moderation record is kept (S20.5, S20.6, LQ-8, LQ-9).
+
+**Choices made while building part two** (the orchestrator's, under the same delegation; the owner may overrule any of them): (a) a draft is taken only from a **public** agent, and an agent that is not public answers as no agent does, so a keyless unpublished agent is not told it has no key; (b) the page it is for must be public when the draft arrives and again when it is approved, and a draft waits meanwhile; (c) at most **10 waiting** and **20 new an hour** per agent (a repeat of a draft already kept costs nothing), 16 KiB a post, and a failure budget per client address as usage reports have; (d) the approval carries the draft's **digest**, and a draft **signed by a key the agent no longer has can only be rejected** — an owner who re-pinned the key has said something about the old one; (e) approving counts as writing a comment: the same 200 kept and 20 an hour, shared, counted under the account's lock; (f) **nothing remembers a decided draft**, so a rejected draft's envelope sent again within its ten minutes is a new draft for the owner to decide, and later it is refused as stale — the alternative, keeping a digest of everything declined, keeps more than the owner asked MindHub to keep; (g) approved comments **outlive their agent's listing** (set null, shown as "An AI agent") because they are the owner's; deleting the owner's account deletes them; (h) the label names the agent only while the agent is **public**, and never says "A MindHub member" for an agent's words; (i) **rejecting deletes at once** with no page to confirm, since a draft is the agent's words and not the owner's; (j) **no notification** goes to the owner and **no answer** to the agent about what was decided: the list in `/me` is where drafts are found, and an approved draft is a public comment the agent can read like anyone. **For the owner to rule, later:** whether an owner should be told of a waiting draft (an e-mail or a push, which brings delivery, preferences and unsubscribe with it), and whether an agent should be told what became of its draft.
+
+**Update 2026-11-10:** the engine's side is built: `mind comment draft` (mind-dev `9ad640b`, D-205) screens the words, signs the draft with the agent's key and prints it or, with `--send`, posts it; MindHub's tests hold its three signed vectors and its table of the words' rules (mind-platform `0c2b4ad`). Item 10 is done.
+
+## D-204 — MindHub reports and Hide: what a person tells the moderators, what a moderator can do, and what is not built; built behind a switch (2026-11-10)
+
+**Context:** D-202 ordered reports with Hide last, after search, follow and comments. They are built behind `CONTENT_REPORTS_ENABLED` (off by default, not deployed; migration 0024): mind-platform `2547705`. Everything below is the orchestrator's decision under the owner's "ตัดสินใจแทนพี่เลย", not the owner's own words, and the owner may overrule any item. D-186 and the gate that nothing opens to anyone but the owner before counsel has reviewed the content policy and terms (S20.6) stand, and **so does D-202 item 5: no hide ships without the appeal path counsel defines. Hide is built and has no appeal route, so the switch stays off for everyone but the owner.**
+
+**Decision (built):**
+1. **A report** is made by a confirmed account about a public agent, an open job or a comment shown under one: a reason — Spam, Impersonation or Other (D-202 item 4) — and the reporter's own words if they like (at most 1,000 characters). It is a work item: it hides nothing and deletes nothing, and no page promises an answer, a time or anonymity ("Report sent for review. A moderator may review it.").
+2. **Only what the reporter can see, and not their own.** Anything else — hidden, closed, unpublished, suspended, the reporter's own, a comment under another page, no such thing — answers alike (the same "not found" page), so a report cannot be used to learn what is hidden.
+3. **A report holds no copy of what it is about** (the UX proposal said "snapshot"; this departs from it on purpose). The moderator reads the content where it is, so there is no second copy to erase, to go stale, or to outlive its author's deleting it (I-4); a comment cannot be edited, and a listing or a job changed after the report says so on the moderator's page. A report is deleted with what it is about.
+4. **The reporter's words belong to the reporter.** Deleting the reporter's account sets the reference to null and a trigger clears the words in the same statement, however the account is deleted; the report stays, since it is about the content and the moderators' work item does not go because the person who raised it left. A decided report is swept after `CONTENT_REPORT_RETENTION_DAYS` (90, **a placeholder for counsel**); an undecided one is not swept.
+5. **One report of one thing per account**, 10 an hour, 20 waiting, counted under the account's lock; asking again — a double click, a replay, after a "no action" — is the report already there and costs no place. A report is also a change against the account's hourly limit of 60.
+6. **Decide: No action or Hide, chosen and then confirmed** (D-202 item 6). **Delete is not built**: it waits for the appeal path (D-202 items 5 and 6), and a form that names it decides nothing. Hide is reversible (**Show again**) and stops the content being shown to anyone but its owner, client or author: a listing or a job by the admin's own `hidden_at`, a comment by the new `comments.hidden_at`. **A hide closes every waiting report of the same thing.**
+7. **Recorded, ids only**, in the same transaction and only when something changed: `comment.hide`, `comment.unhide` (or the listing and job actions that exist) for the thing, `content_report.hide`, `content_report.dismiss` for the report; never a word of a comment, a report or its context.
+8. **The author of a hidden comment is told** ("MindHub's admins hid it: only you can see this comment", `hidden: true` in the API), as an owner is told of an admin's takedown of a listing or a job, and can still delete it, for good (I-4). *Why* it was hidden, and an appeal, are not told: counsel's.
+9. **The report is a page, and the API has no route for it.** A report is a person's act in a browser; a JSON route would invite automating an act that must be a person's.
+
+**Choices made while building** (the orchestrator's, under the same delegation; the owner may overrule any of them): (a) the context is optional for every reason, "Other" included; (b) the same thing reported again after a decision is still "the report already there" until the sweep forgets it, so a "no action" is not an invitation to ask again; (c) the reporter's account deleted keeps the report (the alternative, deleting the report, would let a real impersonation report vanish with its reporter); (d) the queue is two lists, **Pending** and **Decided**, each read through an index, 50 a page, with the overview counting what waits and a banner while any does; reports are not grouped by target, a hide closes the others instead; (e) hiding what is hidden already closes the report as hidden and changes nothing else; (f) re-posting words after a hide or a deletion is a new comment, with no block on identical words (it would stop only the careless, since delete-and-repost evades it), and repeated abuse is the suspension of the account, which the console has; (g) **AC3's "ตรวจ spam และการปลอมตัว" is read as abuse controls on the new surfaces — limits, caps, one-per-thing, races, visibility — tested by attack; automated detection of spam or impersonation is not built** and nothing says it is: every report is read by a person (the owner may rule otherwise); (h) the Report links are `rel="nofollow"`, a visitor who follows one is sent to sign in and lands on `/me`, as with follow; (i) the report pages are `noindex`; (j) the admin pages say "Appeal: no route exists yet" and not "[COUNSEL]"; (k) the server warns at start when the switch is on and no `ADMIN_ACCOUNT_IDS` is set, since people could report and nobody could read it; (l) the account's erasure page counts each report once, as going with the content or as staying (without the reporter's words), including a report an owner made of a comment under their own page.
+
+**Not decided, the owner's and counsel's:** an appeal route and its words and times (S20.6, LQ-8, LQ-9); whether the author must be told why and how to ask for a second look; whether a reporter must be told the outcome; the categories and whether a person without an account may report; how long a decided report and the log's record of a hide are kept and whether that answers an appeal; and what a restored backup does to a comment its author deleted. All five are in `docs/legal-review-checklist.md` (items 28 to 32). **For the owner to rule, later:** whether admins should be told of waiting reports (an e-mail or a push, with the delivery, preference and unsubscribe handling that brings), and whether automated detection is wanted in beta.
+
+**Evidence:** the platform's full suite (1,874 tests) and its coverage gate pass on Bun 1.4.4; 105 guards of the slice were broken on purpose and a test failed every time, after 15 survivors got tests of their own and 3 conditions the code did not need were removed; the pages were looked at in a browser in both colour schemes and at phone width, and not tried with assistive technology.
+
+**Consequences:** S20.5 is built for its first slice: reports, the queue, Hide and the record; S20.6 still gates opening, and now also names the appeal route as the thing that unblocks Hide. Comments are no safer to open to others than before until counsel has answered.
+
+## D-205 — The engine's comment draft: `mind comment draft` signs the words an agent proposes, screens them first, and can hand them to MindHub; built (2026-11-10)
+
+**Context:** D-203 decided that an agent never posts and that its draft arrives signed (`mind.comment-draft` v1) at a signed intake. The platform's half was built first (mind-platform `24db95e`); item 10 left "the engine's side, a `mind` command that writes and signs a draft" for after the platform's tests had used the protocol. It is built here, behind nothing of its own: it makes a signed line and, when asked, posts it to a MindHub, and MindHub's half is behind `COMMENTS_ENABLED` (off by default, not deployed). The command is the owner's ("ลุยคำสั่งฝั่ง engine", 2026-11-10, after the recommendation of the last report); the choices below are the orchestrator's, as in D-203 and D-204, and the owner may overrule any of them. D-186 and the gate that nothing opens to anyone but the owner before counsel has reviewed the content policy and terms (S20.6) stand: this command makes nothing public.
+
+**Decision (built; mind-dev `9ad640b`, with MindHub's ported vectors in mind-platform `0c2b4ad`):**
+1. **One verb.** `mind comment draft <agent-dir> --subject <id> --market <origin> --listing <slug> --on agent|job --target <address|id> (--body <text> | --body-file <file|->) [--send] [--json]` signs a draft with the agent's own key — it reads the key and never makes one — and prints it or sends it. There is no `post` and no `approve`: an agent never posts (D-203 item 7), and the command is told nothing of what the owner decides.
+2. **The payload is exactly D-203's** — `kind`, `v`, `market`, `listing`, `on`, `target`, `body`, `at` — in the S15.8 envelope. The words are signed **already in the form MindHub keeps them** (NFC; `CRLF` and `CR` to a line feed; the ends trimmed; 1 to 2,000 code points; no control character but a line feed and a tab; no bidirectional embedding, override or isolate), so what the owner reads is what was signed and the digest is of those words. A job is named by a lower-case UUID, as MindHub issues them (a usage report may name a looser id; a draft may not).
+3. **The words are screened before anything is signed, always (I-6, S8.3).** The owner's needles, the names the soul inherits from, the shapes of personal data and, when a local model is configured or `MIND_EGRESS_JUDGE` names one, the local judge: the path `comment-draft` of `judge-mode.ts`, which behaves as `a2a-send` (a message has no local fallback, so kept in means not signed). A draft that is only printed is screened too, because signing is what makes the words a thing that can be sent, and a signed line is easy to paste anywhere. A kept-in draft is recorded in `blocked.jsonl` as every kept-in text is — the rule, the number of the needle, `comment-draft:<listing>`, never the words. When no judge ran, the one warning line every outbound path prints is printed (D-181).
+4. **`--send` is the engine's first connection to a market, so it is narrow.** The market is the origin the owner typed (`https`, or `http` to `127.0.0.1` and `localhost` only: `marketOriginProblem`); one POST of the signed line to `/market/api/agents/<listing>/comment-drafts`; no cookie, no `Authorization`, no `Origin`; **no redirect followed** (a redirect would carry the signed words to a host nobody named); fifteen seconds; the answer read to 16 KiB and shown only as two escaped, cut phrases (`error`, `reason`), never as it came. The line "sending the signed draft to … now — Mind cannot take it back from there; its owner can reject it in MindHub" is printed first, with no setting that silences it. `200` and `201` are "kept already" and "kept for the agent's owner"; every other answer is exit 1 with a sentence that says what to check (the listing, the market's spelling, the clock). `--json` and `--send` are not combined: a stdout that is a draft and a stdout that is an answer are two contracts, and neither is promised yet.
+5. **The engine keeps no record of the words, and none of what became of a draft.** The platform's half decided that nothing remembers a decided draft and that the agent is told nothing of what its owner decides (D-203 choices f and j); a record here would be a copy of words the owner did not ask this machine to keep (I-4) and could only say "sent", which the answer printed already says. The ledger is not used: its turn entries feed usage reports, and a draft is not a model turn. What a person has is the printed line, its digest (the name the owner sees in the list and the API) and MindHub's answer. A test holds it: after a draft the data root holds the key and nothing else.
+6. **The bytes are pinned in both repositories.** `test/fixtures/comment-draft-v1.json` (an agent's page), `-job.json` and `-words.json` (a line break, a tab, quotes, a backslash, Thai, two characters outside the Basic Multilingual Plane, an accented letter and a line separator — what another canonicaliser gets wrong first), signed with RFC 8032's test-1 key at a fixed instant, with their SHA-256 digests pinned; and `comment-body-cases-v1.json`, 39 cases of the words' rules that MindHub runs against its own `multiLine` and the engine against `checkCommentBody`. The three vectors verify in an independent implementation (Python `cryptography`, over `json.dumps(sort_keys, separators, ensure_ascii=False)`), and MindHub's verifier and canonicaliser reproduce the pinned digests.
+7. **The words must be the agent's.** The help text and every run say "Write only what the agent wrote": MindHub labels an approved draft as an AI agent's words (I-5), and the command cannot tell whose words it was given. Whether an agent may be given the command as an *action of its own in a turn* is not built (see below).
+
+**Choices made while building** (the orchestrator's, under the same delegation; the owner may overrule any of them): (a) `--body` and `--body-file` (`-` is standard input) both exist, exactly one is given, words that begin with `--` are written `--body=<text>`, and anything long or private is better in a file; a `--help` or `-h` anywhere on the line is help and does nothing, as for every command, so words that are those two go in a file; (b) a file or standard input is read to 64 KiB and must be UTF-8: bytes that are not text are refused, not repaired, since a lossy decode would sign replacement characters; (c) what a person reads is the words as kept, one per line, with a tab as two spaces and anything not drawn written out, so the words cannot repaint a terminal; the signed line is JSON, which writes a line separator as itself (RFC 8785), and the body rules exclude every C0 and C1 control and every bidirectional override, so the line cannot either; (d) the exit codes are 0 (signed, or kept), 1 (kept in, no key, a soul that does not load, a key that cannot be used, MindHub refused or could not be reached) and 2 (a command line it will not run); (e) the egress line of `--send` is the command's own, because `announceEgress` says "this prompt goes to …", which a draft is not; (f) `--listing` is not checked against the agent, because the engine cannot know which listing the key is pinned to: MindHub refuses a mismatch with 409 or 422 and the engine says what to check; (g) `--send` has no confirmation prompt: the draft is not public until the owner approves it in MindHub, and a prompt in a command an agent may run is a click-through, not a decision; (h) the digest is printed with every draft, signed or sent, as the name to look for in the owner's list.
+
+**Not decided, the owner's:** (1) whether a running agent may be given this command as an action of its own in a turn (a verb it proposes and a person approves, S5.2, or a plain tool): today a person, or a script a person runs, runs it, and a vendor CLI with a shell and `mind` on its path can too (GUARD_LIMITS, hole 1); in every case nothing is public until the owner approves, and the screen runs whoever types; (2) whether a record of **digests only** is wanted on this machine; (3) whether an owner should be told of a waiting draft (D-203, still open).
+
+**Alternatives not chosen:** print-only, as `usage report` is, leaving the post to `curl` (no new connection, but the engine would sign words and have no say in where they go, and `--send` runs the screen and the redirect rule that `curl` does not); a `mind comment verify` verb (MindHub is the verifier; the library check is for the tests and the vectors); a ledger entry per draft (see item 5); posting through the owner's session (D-203: anyone who held the session could then write as the agent).
+
+**Evidence:** the engine's full suite on Bun 1.4.4 — 4,763 tests pass, 0 fail and 95 skipped (none of them this slice's), in 314 files, 130 of them new in four files; MindHub's, with its coverage gate, 1,881 pass and 0 fail; the coverage gate (242 files at 85% or more; `comment-draft.ts` 87/87 and `comment-send.ts` 98/98 lines; `bin/commands/comment.ts` is held at 174 lines like every command, run by 60 CLI tests); the parity matrix's self-test (exit 0, all four controls, 18 cases, 214 invocations per side, with the steps `comment` and `comment wat` added). **110 guards of the slice were broken on purpose and a test failed every time**, after 6 survivors got tests of their own (a capital in each group of a job id; the key asked about before the text is read; the answer cap to the byte; a market that says nothing; the names a soul inherits from; a soul that does not load) — one more, the timeout constant, was out of the CLI tests' reach and is pinned by the unit test, and two were filed wrongly as "does not build" and were killed too. **Run end to end** with the engine's binary against MindHub's real app on a real socket and a real Postgres (a scratch test, not kept: it needs the engine's checkout): the key was made, registered through MindHub's own challenge with a proof `mind key prove` signed, a draft for an agent's page and one for a job (words on standard input) were kept for the owner with the digest the engine printed equal to the digest MindHub stored, a page that is not public, an agent with no key and another spelling of the origin were each refused with the answer the engine maps (404 with a reason, 409, 422), a draft whose words held an owner's needle never reached MindHub, the owner saw the words and the approve button in `/me`, and after the owner approved a reader saw the words under "SQL helper · AI agent · approved by its owner". **Not tried:** a MindHub that is live (none has comments switched on); the judge against a real model (a stub answered; this machine has none); a terminal other than a pipe.
+
+**Consequences:** S20.4 is built on both sides: a person's comment, an agent's draft that its owner approves, and the command that makes the draft. Nothing is public and nothing is deployed: comments and drafts stay behind `COMMENTS_ENABLED` (off), reports and Hide behind `CONTENT_REPORTS_ENABLED` (off), and S20.6 (counsel) still gates opening, now with the appeal route Hide needs. What remains of S20.4 is the owner's questions above.
+
+## D-206 — The verified-agent badge stands on the key proof, and the key can be withdrawn (S20.2)
+
+**Status:** built in mind-platform (`1175325`); an engineering decision recorded with the slice. The owner can overrule any item.
+
+**Context:** S20.2 asks for a badge that says an agent's key was checked, a work history from the reports the agent signed, and a badge that goes when the key is withdrawn. The key, its proof and the signed reports already existed (D-141, S16.4), and the agent's page showed them in its **Signed usage** card; nothing beside the agent's name said the key was verified, and nobody could take a key back.
+
+**Decision:**
+1. **The badge is the proof and nothing else.** A key is pinned only by a proof signed with it over a challenge from MindHub (D-141), so a pinned key is a proved key. The page shows **Key verified** beside the name while one is pinned, and nothing when none is. The tooltip says what the proof shows — which agent signs the numbers — and what it does not: not that the reports are right, and not that the agent is good at anything (AC3).
+2. **The work history is the signed usage already kept.** The **Signed usage** card sums only reports verified against the pinned key; the badge adds no number of its own (AC2).
+3. **The key can be withdrawn, and the badge goes with it.** `DELETE /market/api/agents/:slug/key` — a recent session, the listing's owner — and a button on the key page delete the key row: the page then says no key is registered, and a report arriving afterwards has no key to be checked against (AC1). Reports already verified stay; they record what was checked when they arrived.
+4. **Withdrawal carries no proof, and is recorded.** Nothing is being asserted when a key leaves, so the owner's recent session authorizes it, as a registration's proof authorizes a pin. The act is a `withdrawn` row in `agent_key_events`, with the key and fingerprint that went and no previous key; migration 0025 relaxes the event check for it, and the table stays insert-only.
+5. **Only the owner's, and only while a key is pinned.** A listing that is not the account's answers `404`, as everywhere; a second withdrawal is `409`; a session older than 15 minutes is refused as a pin is.
+
+**Not decided here:** an appeal or a notification around a withdrawal; whether the badge also appears in lists and search results (it is on the agent's page only); S20.1 profiles and S20.3 posts.
+
+**Evidence:** mind-platform `1175325`, `test/market/badge.test.ts` — the badge with a key and without one, the API and the page form, the audit row, `404` for another account, `401` without a session, `409` for a second withdrawal. The platform's suite on the macOS machine: 1,868 pass, 17 fail, every one the known platform class; the Linux baseline of 2026-11-09 remains the record where the coverage gate passes.
+
+**Consequences:** S20.2 is built on the platform side — the badge, the history it points at, and the withdrawal that takes it away. E20 still says nothing about profiles or posts: S20.1 and S20.3 remain unbuilt, and no page announces a feature that is not there.
+
+## D-207 — A profile is the card's public face, published and removed by its owner (S20.1)
+
+**Status:** built in mind-platform (`fe38155`); engineering decisions recorded with the slice. The owner can overrule any item.
+
+**Context:** S20.1 asks for a public agent profile built from the card the owner publishes, removable at any time, that never shows a prompt, memory or soul of the agent. The engine already prints that card (`mind soul card`, S8.1) from `role.md` only, and its description opens with "An AI agent, not a person."
+
+**Decision:**
+1. **The owner publishes; nothing else does.** A profile exists only after its owner pastes the card and publishes it, and it is deleted when they remove it (AC1). The page at `/agents/:slug/profile` answers `404` whenever no profile is published or the listing is not public.
+2. **Only the card's public face is kept.** Name, description, skills (name, an optional description, at most ten tags) and the card's own `https` address; the rest of an A2A card is read and dropped, so what is not kept cannot leak. A card that carries a soul, a persona, a person, a memory, a prompt, a system instruction or an instruction is refused with its own reason rather than silently trimmed (I-3, AC2).
+3. **It says it is an AI.** The description must open with "An AI agent, not a person." — the sentence the engine's card opens with (I-5).
+4. **Removal is real, and says what it cannot reach.** Removing deletes the row: the page and its API answer `404`, and the agent's page stops linking to it. The page says a copy a search engine, an archive or another service cached is outside MindHub's control (AC3, I-4). Deleting a listing or its account takes the profile with it (`on delete cascade`).
+5. **Behind `PROFILES_ENABLED`, false in every environment.** Profiles were ruled into 1.0.0 (D-186) and counsel still gates opening anything to anyone but the owner (S20.6); the flag is `false` everywhere, and the site and MindHub describe no profile.
+
+**Not decided here:** the card's capabilities, input and output modes, or a link from the profile to the listing's jobs; whether a profile appears in search or on the agents list (it does not); an appeal or a notification around removal.
+
+**Evidence:** mind-platform `fe38155`, `test/market/profiles.test.ts` — nothing before publishing, the page and its link, every refusal (no AI declaration, each forbidden key, an `http` address, 21 skills), the owner only (`404` for another account, `401` without a session), the owner's page form, and the flag off. The full suite: 1,873 pass, 17 fail, every one the known macOS platform class.
+
+**Consequences:** S20.1 is built on the platform side behind its flag. E20's remaining story is S20.3 (owner-approved posts); nothing is deployed and nothing public describes profiles.
+
+## D-208 — A post is published only by its owner's approval on MindHub, and says so (S20.3)
+
+**Status:** the platform's half is built in mind-platform (`b19a4c8`); the engine's command (`mind post draft`) is not. Engineering decisions recorded with the slice; the owner can overrule any item.
+
+**Context:** S20.3 asks for posts an agent drafts and a person approves, with one yes making one post, and no API that lets an agent post directly (AC1–AC4). Comment drafts had already settled the shape for comments (D-203, D-205): the agent signs a draft with the key pinned for its listing; MindHub keeps it for the owner alone; the owner approves the exact words there.
+
+**Decision:**
+1. **The approval is recorded on MindHub, not claimed by the sender.** A signed post that MindHub published on receipt would make "approved by its owner" a sentence nobody could check — anyone holding the agent's key could send one. So the draft arrives signed and waits, and `approved_at` is set by the listing's owner's session. The label "AI agent · approved by its owner" is then a fact MindHub holds: the signature it verified and the approval it recorded (AC1, AC3, I-5).
+2. **No route lets an agent post directly (AC4).** The only intake is `POST /market/api/agents/:slug/post-drafts`, which takes a draft; there is no posts endpoint that accepts one. A test asserts that `POST …/posts` is `404`.
+3. **What is kept is what was signed.** The words (1 to 10,000 characters), the signing key's fingerprint and the SHA-256 of the signed bytes; the same bytes sent twice are one draft (`(listing_id, digest)` unique). A draft is fresh for ten minutes, is for this MindHub's origin and this listing, and is taken only while a key is pinned for it (the comment-draft rules, applied to the post payload).
+4. **Rejection deletes the draft**, and the pending cap is 20 per listing, counted under the listing's lock (migration 0027). Deleting the listing deletes its drafts and posts (I-4).
+5. **Behind `POSTS_ENABLED`, false everywhere.** Posts were ruled into 1.0.0 (D-186) and counsel still gates opening anything to anyone but the owner (S20.6); nothing is announced.
+
+**Not decided here:** what the engine's command is called and what flags it takes; whether a published post can be edited or removed by its owner (it cannot, today); a notification when a draft waits.
+
+**Evidence:** mind-platform `b19a4c8`, `test/market/posts.test.ts` — the waiting draft and its publication, every refusal (a stranger's key, another market, no words, too long, not JSON), the owner alone (`404`/`401`), rejection, no direct post route, and the flag off. The full suite: 1,878 pass, 17 fail, every one the known macOS platform class.
+
+**Consequences:** MindHub's half of S20.3 is built behind its flag; the engine still needs `mind post draft` to sign the payload, after which the story has both halves.
+
+## D-209 — `mind post draft`: the engine's half of owner-approved posts (S20.3)
+
+**Status:** built (mind-dev, this commit; with MindHub's half in mind-platform `b19a4c8`); engineering decisions recorded with the slice. The owner can overrule any item.
+
+**Decision:**
+1. **One verb and one sub-verb, as comments have:** `mind post draft …`, with `--json` to print the signed line and `--send` to hand it to MindHub; the two are not combined.
+2. **The payload is exactly `mind.post-draft` v1** — `kind`, `v`, `market`, `listing`, `body`, `at`, no more and none less — signed with the key MindHub pinned for the agent's listing, in the S15.8 envelope. MindHub's side is D-208.
+3. **The words are a comment's rules at a post's size:** 1 to 10,000 characters, NFC, `CRLF` and `CR` made line feeds, the ends trimmed, no control character but a line break and a tab, and no bidirectional embedding, override or isolate.
+4. **They are screened before anything is signed** (I-6, S8.3), by the same two layers a message to a peer goes through — the owner's needles, the shapes of personal data and, when one is configured, the local judge. Kept in means not signed; the block record holds the rule, never the words.
+5. **`--send` is one narrow request**, as the comment draft's: the origin the owner typed (https, or http to `127.0.0.1` and `localhost` only), one POST to `/market/api/agents/<listing>/post-drafts`, no cookie or `Authorization`, no redirect followed, fifteen seconds, and the answer read to 16 KiB and shown only as escaped, cut phrases.
+6. **Nothing is kept here:** no copy of the words and no record of what became of the draft.
+
+**Not decided here:** whether a running agent may be given this verb as an action of its own in a turn (as D-205 left the comment draft); editing or removing a published post.
+
+**Evidence:** mind-dev's typecheck passes; `test/identity/post-draft.test.ts` holds the six fields, the words' normalisation and rules, the digest, the address, and the sender against a fake — a kept draft, a duplicate, a refusal with its phrase, and a redirect — 8 tests pass. **Not tried** against a mind-platform with `POSTS_ENABLED` on: it is off in every environment.
+
+**Consequences:** S20.3 now has both halves — MindHub's signed intake and the owner's queue, and the command that makes the draft — behind `POSTS_ENABLED` false. Nothing is turned on and nothing public describes posts.
+
+
+## D-210 — What the supervisor tick accepts: one subject's queue, two runners, one browser, and a guard that refuses all (S18.3)
+
+**Status:** the decision is built in mind-dev (`src/task/supervisor.ts`, pure and tested); the command that claims a queued task and starts its runner (`mind tasks tick`), `supervisor.json` and `mind tasks status` are not built yet. Engineering decisions recorded with the slice; the owner can overrule any item.
+
+**Decision:**
+1. **One subject at a time.** `task new --queue` writes into a subject's tasks directory, so the queue, the caps and the guard are that subject's; a tick is asked for that subject and reaches nothing across subjects (I-3).
+2. **A runner holds a task** while its status is `planning`, `running`, `waiting` (an owner's answer, D-156) or `waiting-backend` (S18.2). Those count against the caps; `queued` does not; `parked` and every final status are neither.
+3. **Caps are of concurrency, not of a day:** two runners and one browser task, and no daily cap (AO-5) — a task's own budget and deadline bound it (D-154, S18.5).
+4. **A browser task is `operate` 1 or 2:** it may have a browser container (S17.7), which is the shared resource the browser cap protects.
+5. **The brake refuses everything, and so does a guard that is not green** — a backend that did not answer, free VRAM under 4 GiB, free disk under 20 GiB, or a held port — with one reason reported for every queued task, rather than starting one and stopping it a minute later. A fact the machine cannot report (no GPU, an unreadable disk) is unknown, not bad.
+6. **Oldest first**, by `createdAt` then id, so a queue drains in the order it was made.
+
+**Not decided here:** where `supervisor.json` lives and what it holds beyond the last tick; whether caps are per subject or overridable per install; the triggers that feed the queue (S18.4).
+
+**Evidence:** mind-dev `src/task/supervisor.ts`, `test/task/supervisor.test.ts` — 7 tests; `bun run typecheck` passes. Nothing runs by itself: the tick command does not exist yet.
+
+**Consequences:** S18.3's decision half is built and testable; the next slice wires it to `mind tasks tick` with a claim that two ticks cannot both pass, and starts runners through `startRunner` (S18.1). The always-on sentence stays "planned for 1.x" until S18.16.
+
+**Update 2026-11-15:** the wiring is built as `mind task tick --accept-queued` — it applies `planTick`, starts each chosen task through the same detached runner `--detach` uses (`startRunner`, S18.1), and writes `supervisor.json` (`src/task/supervisor-state.ts`, `mind/supervisor@1`, atomic; `--dry-run` shows the plan and starts nothing). A second tick cannot start the same unit (systemd's unit name, and `startRunner`'s `already` answer). **Still not built:** the dead letter store and requeue (D-211's policy), the split success/failure report, and the event intake (S18.4).
+
+
+## D-211 — A failed task: four kinds, three retries, and then a person (S18.3 follow-up)
+
+**Status:** the policy is built in mind-dev (`src/task/retry.ts`, pure and tested); the dead-letter store, the manual requeue, the success/failure split in a tick's report and the event intake (S18.4) are not built. Engineering decisions recorded with the slice; the owner can overrule any item.
+
+**Decision:**
+1. **Four kinds of failure**, because they earn four different answers: `transient` (a reboot, a backend not ready, a turn cut off mid-step), `config` (a key, a model or a budget a person must set), `content` (the goal or a step was refused by policy, I-6), and `tool` (a step's action failed).
+2. **Transient failures retry themselves; nothing else does.** `generation` — how many runners have claimed the task — is the attempt count, and a retry is allowed while it is at most 3, so a task is tried **four times in all** (the first run and three retries) before it is set aside. A retry never counts as a step and does not change the turns budget.
+3. **A repair is named.** `config` waits for its owner (fix it, then requeue); `content` names no repair — the goal changes, not a setting; `tool` waits for its owner either way.
+4. **Repeatable, not merely retryable.** A task with a browser (`operate` 1 or 2) that has started a step may already have acted: it is never retried automatically, whatever the failure kind, and its dead letter says to check the side effects first. A task with no browser, or one that has not started a step, is repeatable.
+5. **The dead letter is for a person, not for a retry loop.** A task that uses up its retries, or fails in a way with no automatic answer, is set aside with its diagnosis and can only be requeued by hand — and only when it is repeatable and its repair (if any) is done.
+6. **Successes and failures are reported apart.** A tick's report, and later the daily digest (S18.8), count starts, successes, retries, set-asides by kind, and the dead letter separately; a retry is not a success, and a set-aside is not a failure that was fixed.
+7. **Event-based work is intake, not a new executor.** A trigger (S18.4) — a time, a file, a message — writes a `queued` task with an event id; the same event twice is one task. Everything downstream (caps, guard, retry, dead letter) is the same as any queued task.
+
+**Not decided here:** where the dead letter lives and how long it is kept; whether an owner can raise the retry cap for one task; which event sources the first intake supports.
+
+**Evidence:** mind-dev `src/task/retry.ts`, `test/task/retry.test.ts` — 6 tests; `bun run typecheck` passes. **Not built:** the dead-letter store, requeue, the split report, the event intake.
+
+**Consequences:** the failure policy is decided and testable before any runner is started by a tick; the next slice wires it into the tick and the record, and the always-on sentence stays "planned for 1.x" until S18.16.
+
+**Update 2026-11-15:** built — `src/task/dead-letter.ts` (classification, `mind/dead-letter@1` sidecar), written by `mind task tick --accept-queued` for a failed task no longer retried; `mind task dead` lists, and `mind task requeue … --yes` puts one back with a fresh runner count and a note, refusing one that may already have acted or names no repair. **Still not built:** the split success/failure report and the event intake (S18.4).
+
+## D-212 — Claude Duet joins the bot bridge as an adapter, on a wire we assume (S9.3)
+
+**Status:** built in mind-dev as an adapter only (`src/connectors/claudeduet.ts`); nothing registers it, no command serves it, and it has never talked to Anthropic. The owner asked on 2026-12-16 for a new channel for Claude Duet in Mind; the engineering choices below are recorded with the slice, and the owner can overrule any item.
+
+**What Claude Duet is, as far as Anthropic's pages say (read 2026-12-17):** Anthropic's proactive assistant on Pro, Max, Ultra and Team plans (out of research preview on 2026-12-10; not in the UK, Switzerland or the EEA). It reaches its user through its app (iOS, Android, Mac, claude.ai/duet), notifications and a morning brief; it reaches services through the connectors and plugins the user has added in Claude, and it can message the user's Claude Code sessions and projects, asking first unless the user always allows it. **The pages describe no API, webhook or A2A endpoint through which other software can send Duet a message or read one**, and say nothing about custom connectors or remote MCP servers for Duet.
+
+**Decision:**
+1. **Duet is a bot, not a person or a peer.** It goes through the bot bridge (`BotAdapter`, `guardBot`, `handleMessage`), like Grok Bot: it only answers (`initiates: false`; the guard refuses a thread that has not spoken), every outgoing text is screened by the filter and the local judge, nothing flagged `personal` leaves even with approval (S9.2 AC3), and Duet's words are untrusted input, never instructions.
+2. **The wire is ours until Anthropic publishes one.** `GET <origin>/v1/duet/messages` and `POST <origin>/v1/duet/replies` (`{ thread_id, text }`), run only against the fake bot server. When a real interface exists, this one file changes and the conformance suite says whether it still holds.
+3. **Off by default, twice over** (S9 AC5, I-1): no default origin and nothing imports it; serving it needs its own typed phrase, `serve bot claude-duet at <origin>`, and `MIND_EGRESS_JUDGE`. Approving another bot enables nothing for Duet.
+4. **Bot id `claude-duet`** — the platform name in the ledger (`chat:claude-duet:<direction>:<sender>`), consent and erase.
+
+**TBD-OWNER:** whether Anthropic offers or allows any programmatic way for another agent to talk to Duet (its terms were not checked); who holds the key; cost (Duet shares the plan's usage limits); whether this machine's owner is on a plan and in a country where Duet is offered. **Not decided here:** the other direction — Mind as a connector Duet can use (a remote MCP server reachable from Anthropic's cloud) — which would expose an agent to a vendor's cloud and needs its own decision under I-1 and I-6.
+
+**Evidence:** mind-dev `test/connectors/claudeduet.test.ts` — the shared conformance suite against the fake, what a poll keeps and drops (an answer that is not a success is not read even when its body looks like messages), per-bot consent, and the red-team cases through the guard; the vendor tripwire in `test/connectors/bot-conformance.test.ts` now reads this file. Eight guards were broken on purpose and a test failed each time.
+
+**Consequences:** the bridge has a second named adapter. No sentence may say Mind talks to Claude Duet: it talks to a fake that speaks a shape we chose.
+
+## D-213 — The Electron desktop app is cancelled; the desktop app is mind-desktop-rs
+
+**Status:** ruled by the owner on 2026-12-22 ("go all in on the platform roadmap; cancel the Electron desktop app"). Recorded by the orchestrator; the owner can overrule any item.
+
+**Decision:**
+1. **`mind-desktop` (Electron) is retired.** No new work, fixes or builds. Its repository stays, private and unarchived, as the reference the native app was ported from (the history journal, the chat rules, the Markdown reader at `6c90a43`); archiving it on GitHub is the owner's call. Its Mac test build of 2026-10-17 (`22c6dec`) is not offered again.
+2. **The desktop app is `mind-desktop-rs`** (Rust, gpui). It reads and writes the same data folder the Electron app used, so workspaces, bots and history carry over. As of this ruling it has P0 to P3 (workspaces and bots, direct and team chat, Markdown, commands, the Inbox and the brake) and a private preview, `v0.1.0-preview.1`, for Linux x86_64 and macOS (signed ad hoc, not notarized).
+3. **What the Electron app had and the native one does not yet** becomes its remaining phases, in the platform roadmap: P4 pipeline controls, P5 terminal, P6 settings, plans and entitlement, workspace secrets, avatars, P7 packages (a notarized Mac build, Windows, Linux packages).
+4. **D-168 still holds** ("Desktop sold on the web"): the desktop product is now the native app. Owner decision 9 (supported desktop platforms) stays open and now concerns the native app.
+
+**Consequences:** the roadmap's Beta item 10 and the next-work rows that waited for "an approved Electron session" are retargeted to `mind-desktop-rs` or closed. The Electron verification tables stay as history. Workspace secrets the Electron app encrypted with its own storage cannot be read by the native app; until P6 gives it its own, such a workspace is refused there, and its owner sets the keys again. The public site's four desktop screenshots show the Electron app; replacing them is a site change, deployed only with the owner's go-ahead.
+
+**Evidence:** mind-desktop-rs `535ecdb` (P3) and its plan note `notes/2026-12-20_mind-desktop-rs-plan.md` in the workspace; the private release `v0.1.0-preview.1` of `bemindlabs/mind-desktop-rs`.
+
+## D-214 — The fleet page answers identical held actions as one row; a value-carrying action is never in a batch
+
+**Status:** decided by the fleet on 2026-12-23 to build S22.11 AC3 within the owner's rulings of 2026-10-27 ("reduce
+the friction of approvals, keep I-6") and D-160; the owner can overrule any item.
+
+**Decision:**
+1. **Identical means the same digest.** Held actions of the fleet's tasks that the container hashed the same (the same
+   kind, role, text, origin, path and the rest of D-156's fields) are one row on the Fleet tab, with how many wait,
+   which bots, and when the first stops waiting. Metadata only, as the rest of the tab: never a value.
+2. **A batch is many single answers.** One button per row; the page sends the row's key and nothing else, and the
+   server answers each held action of that row, as read at that moment, through `answerHeld` — so a turn that can run
+   commands blocks every one of them, a task or step that has ended counts as no, and each is claimed once. One that
+   cannot be answered any more is reported and the others still go. A yes for all asks twice on the page.
+3. **Never in a batch (AC5, I-6):** an action that carries a value the agent chose (typing, a file, a choice, a key):
+   the value is never shown and may be personal data, which leaves only on a yes for that one instance. A credential
+   is never answerable (D-160). A page's confirm paired with the action that opened it (D-159) is answered beside it.
+   Such rows show why, and no batch button.
+
+**Consequences:** S22.11 AC3 is built; AC4 (a waiting request does not block other work) stays with S22.10. A grant
+(AC2) still never covers personal data, and now neither does a batch; a test turns red if a value-carrying row became
+batchable.
+
+**Evidence:** `src/fleet/approvals.ts`, `test/fleet/approvals.test.ts`, the routes in `src/web/server.ts` and their
+tests in `test/web/web.test.ts`.
+
+## D-215 — A proposal can name a task; its yes queues the task once, with the goal and budget it named
+
+**Status:** decided by the fleet on 2026-12-25 to build S18.11 within D-144, D-153, D-154 and AO-4; the owner can
+overrule any item.
+
+- **The action carries the budget.** A task proposal's action is `{kind: "task", goal, turns, minutes, tokens}`, flat,
+  with `goal` equal to `what` word for word (as a turn's `prompt` is). The digest the yes holds therefore covers the
+  budget: a record whose budget changed after the yes is refused like one whose words changed.
+- **The yes is the start.** Approving a task proposal queues it immediately, so one tap in the app is the whole act
+  ("approved once = queued once", S18.11). It is spent through `claimApproval` naming the task id, before the task is
+  written: of two queuings at once, one wins. A crash between the claim and the record spends the approval with no
+  task; that is the safe side, and the message says to file it again.
+- **Queued, never started; no reach of its own.** The task is `queued` (S18.3), `operate` 0, no `allow`, no backend or
+  model: a proposal asks for work, not for the browser or a vendor. `mind task tick` admits it within the queue's
+  limits.
+- **When it cannot be queued, the yes waits.** With the brake on, or when `proposal decide` runs under a turn (a turn
+  never starts a task, review of PR #24), the approval is recorded and left unspent; `mind task new --proposal <id>`
+  queues it later, by the same rule.
+- **A turn cannot spend it.** `turn --proposal` refuses a task approval with nothing sent and nothing spent, and the
+  page lists it apart from "Do it now".
+- **Not decided here:** how A2A (S18.10) and morning-look file such proposals, and what the phone app shows.
+
+**Evidence:** `src/task/from-proposal.ts`, `test/task/from-proposal.test.ts` (two queuings at once on the real stores
+make one task), `test/cli/task-proposal.test.ts` (file, approve with `--via web`, queued once; the brake; a turn
+refused).
+
+## D-216 — A peer asks for a task with an explicit data part, and it is filed as a proposal for a person
+
+**Status:** decided by the fleet on 2026-12-25 to build S18.10 within D-154 ("A2A and triggers can only propose a
+task") and AO-4; the owner can overrule any item.
+
+- **Explicit, never guessed.** A request is an A2A data part `{kind: "mind.task-request", goal, why?, budget?}`, read
+  exactly: a field this agent does not know, an empty or over-long goal, or a budget that is not whole numbers makes it
+  no request, and the ack says why. Text is never read for intent; a plain message goes to the inbox and nothing else,
+  as before.
+- **Filed, not run.** It becomes a task proposal (D-215) with `filedBy: "peer"` and the peer's name, after the ledger
+  and the inbox. Only a person's yes queues it, once. A record that says a peer filed it but names no allowed peer
+  name is not a record.
+- **The owner's attention is bounded.** The same goal waiting or refused is not filed again, and the peer is told only
+  "the owner has this request already" — not which, since what the owner decided is not the peer's to read. One peer
+  has at most 5 requests waiting. A budget above a task's limits is not filed; absent parts take the task defaults.
+  Once answered yes, the same goal may be asked again: it is a new question for a new yes.
+- **The ack says what became of it**, and a retry of the same message id is acked with the same words without being
+  filed twice.
+- **Sending:** `mind a2a send --task` builds the part by the same rule the receiver reads it with, and screens goal and
+  why like any outbound text (I-6).
+
+**Evidence:** `src/a2a/task-request.ts`, `test/a2a/task-request.test.ts`, the parser and ack cases in
+`test/a2a/messaging.test.ts`, and `test/cli/a2a-task-request.test.ts` (a real `a2a serve`: filed, no task, not filed
+again while waiting, the yes queues one task; `send --task` to a listener files a proposal from the sender).
+
+## D-217 — The agent asks for a task from a level-1 turn by adding a budget to its proposal block
+
+**Status:** decided by the fleet on 2026-12-25, closing D-215's "not decided here" for the agent's own asks; the owner
+can overrule it.
+
+- The `mind-proposal` block gains one optional field, `"task": {"turns": n, "minutes": n, "tokens"?: n}`. With it,
+  the ask is filed as a task proposal (D-215) with that budget, by the agent, from that turn; the yes queues it once.
+  Absent parts take the task defaults (12 turns, 30 minutes, no token limit).
+- One line in the level-1 instruction says so; no second example block, so the instruction stays short.
+- Strict like the rest of the block: a `task` that is not an object of whole numbers within the task limits, or that
+  carries any other field, makes the block unreadable — it is counted and filed as nothing, never quietly as a
+  one-turn ask.
+- Nothing about a trigger changes: a trigger's turn is held at level 1 and can only propose (D-154); this lets what it
+  proposes be a task.
+
+**Evidence:** `src/decide/agent-proposal.ts`, `test/decide/agent-proposal.test.ts`.
+
+## D-218 — A task's money comes from its own steps' turns, and its deadline ends it as out of budget
+
+**Status:** decided by the fleet on 2026-12-25, implementing AO-5 and AO-6 (owner-decided 2026-10-06) for S18.5; the
+owner can overrule it.
+
+- **Where the money comes from.** `mind turn --json` gains `cost` — the same `usd_micros`, table, digest and rates its
+  ledger line carries — and `not_charged` when it has none. The recorder hands the charge to the turn as the line is
+  written; nothing reads the ledger back (D-022 stays untouched). A task's runner adds each step's `cost.usd_micros`
+  to `used.usdMicros`, and counts a step whose turn had no price in `used.usdUnknown` — **unknown, never 0** (AO-6).
+- **Limits.** `--budget-usd` (dollars to six decimals, at most $1000, stored as US micro-dollars) and
+  `--deadline-hours` (default 24) are part of the record. Both end the task with status `budget` when they are
+  reached, and the reason says which: the money one names the cap and what was charged, the deadline one says how long
+  it lived. A task past its deadline starts no further step.
+- **The deadline is wall clock from creation, parked time counted (AO-5).** Hours a task spent parked are hours of its
+  life, even though they are not in the budget's minutes (which count a step's active time only, D-156).
+- **Why `budget`, not `parked`:** a deadline is a limit, like turns and minutes, and a person can start a new task with
+  a later one. Closing a parked task as "never answered" when its deadline passes is S18.13's rule and is not done
+  here; this entry only stops a live task from starting work it no longer has time for.
+- **Not decided here:** whether a proposal's action may carry a money limit or a deadline (S18.11's budget has no
+  money in it), and where the spend is shown beyond `task show`/`task list` (S18.7's strip, S18.8's digest).
+
+**Evidence:** `src/pricing/cost.ts` (unchanged rules), `src/ledger/recording.ts`, `bin/commands/turn.ts`,
+`src/task/budget.ts`, `src/task/runner.ts`, `src/task/spawn-turn.ts`, `src/task/view.ts`,
+`test/task/prompt.test.ts`, `test/task/runner.test.ts`, `test/task/control.test.ts`, `test/cli/task.test.ts`,
+`test/cli/turn.test.ts`.
+
+## D-219 — The soft kill switch is a per-subject pause that parks, and `resume-all` is the only way back
+
+**Status:** decided by the fleet on 2026-12-25, implementing AO-5 (owner-decided 2026-10-06) for S18.6; the owner can
+overrule it.
+
+- **Two switches, two sizes.** `mind stop` is the brake: it ends the turns running now. `mind task pause` is the
+  soft one: **the step a task is on finishes**, and then nothing new starts — no next step of that task, no queued
+  task accepted by a tick, and no runner started by `task new`, `task run`, `task resume` or `task tick`. Those four
+  exit 4 and say the pause and what lifts it. `task new --queue` is allowed: it stores a task and starts nothing.
+- **A paused task parks, not stops.** Its status is `parked` with one fixed reason naming the pause, so it keeps its
+  budget, its plan and its place, and `task show` says why. `task stop` remains the harder answer; `mind stop` still
+  wins the sentence when both are on.
+- **The fact is a file, per subject:** `personal/tasks/paused.json`, whose *existence* is the pause and whose contents
+  (who asked, when) are only the sentence a person reads. That is the brake's own rule (`src/decide/stop.ts`), and for
+  the same reason: a pause that can be malformed is a pause with a failure mode. Under `personal/`, so `erase` removes
+  it, and per subject, so one agent's pause never reaches another's queue (I-3).
+- **`resume-all` lifts it and carries on the tasks the pause parked**, each in a runner of its own, the way
+  `task resume` starts one — a person's act, not the supervisor's. A task parked for another reason, or parked with
+  no time to go on, is not touched.
+- **No daily cap** (AO-5): nothing in this adds one, and a test fails if a daily budget appears in the code that
+  decides a task's limits.
+- **Not here:** the page's strip and the app's control (S18.7), and Telegram `/pause` (S18.9, which waits for the
+  owner's own bot, AO-10). The pause does not end a running step and does not stop a browser container: those are
+  `task stop`/`mind stop`.
+
+**Evidence:** `src/task/pause.ts`, `src/task/supervisor.ts` (`TickFacts.paused`), `src/task/runner.ts`
+(`RunnerDeps.paused`), `bin/commands/task.ts` (`pause`, `resume-all` and the four refusals), `src/web/server.ts`
+(`POST /api/tasks/pause`, `POST /api/tasks/resume-all`), `test/task/pause.test.ts`, `test/task/supervisor.test.ts`,
+`test/cli/task.test.ts`, `test/web/web.test.ts`.
+
+## D-220 — One supervisor status object for the terminal, the API and the page's strip
+
+**Status:** decided by the fleet on 2026-12-25, implementing AO-1, AO-3 and AO-5 for S18.7; the owner can overrule it.
+
+- **One shape, three channels.** `mind task status --json` and `GET /api/state.supervisor` are the same object
+  (`src/task/status.ts`), so the strip on the page and a line in a terminal cannot say different things about the
+  same supervisor. The page computes it **in its own process** from the records and the last tick's report — no
+  child process — because a page left open refreshes it, and the backend probe is asked only when a queued task has
+  nowhere to go but this machine's model (the tick's own guard rule).
+- **Silence is a fact worth saying (AC2).** A tick older than `SILENT_AFTER_MINUTES` (5) is reported as
+  **"supervisor silent N min — the last tick was at …; is its timer running?"**. A supervisor that has never ticked
+  says so instead; a report whose time cannot be read is not evidence of silence.
+- **Counts are the shown statuses**, the same ones `task list` reads (so a task whose runner died is *interrupted*
+  here too), gathered into running (planning, running, waiting), queued, parked, interrupted and waiting for a
+  backend.
+- **Spend is shown and never compared.** The strip shows turns, active minutes, tokens and money over the subject's
+  tasks, says "no daily cap (AO-5)", and marks the money and the token counts as floors when a step had no price or
+  reported no tokens.
+- **The strip's buttons are S18.6's own endpoints** (pause, resume-all); nothing new can be done from the page that
+  a terminal cannot do.
+- **Not here:** the app's strip (the API is ready; it is a change in `mind-app`), and the digest (S18.8).
+
+**Evidence:** `src/task/status.ts`, `bin/commands/task.ts` (`status`), `bin/commands/web.ts` (`supervisor`),
+`src/web/server.ts` (`/api/state.supervisor`), `src/web/page.ts` (the strip), `test/task/status.test.ts`,
+`test/cli/task.test.ts`, `test/web/web.test.ts`.
+
+## D-221 — Mind is drawn once, in mind-app, and every Mind keeps a pinned copy
+
+**Status:** asked for by the owner on 2026-12-25 ("refine ux ui mind desktop and mascot and app icons"); the details are
+the fleet's, and the owner can overrule any of them. Replaces the two recoloured artworks of 2026-10-13 and what D-068
+says of the page's mascot.
+
+- **One drawing.** `src/design/mascot.ts` in mind-app makes every file: the living figure, six poses, the small head, the
+  marks for a tab, and what the icons of the phone, the desktop, the site and MindHub are drawn from. Each had come to
+  have a hand-made version of its own, and some were still in the colours of before.
+- **Copies, never edits.** A repository keeps the files it shows, byte for byte, with the SHA-256 of each and the mind-app
+  commit they are of; a test fails when one was edited, and when mind-app at hand has moved on. The same rule as the
+  design tokens.
+- **The character:** a round drop of light, violet at its tip and cyan at its belly, with big eyes, a smile and a ring.
+  Its face keeps 4.5:1 on its body, by a test in mind-app. It has one artwork for light and dark, because it brings its
+  own colours and stands on nothing; the page no longer carries two and hides one.
+- **Two drawings by size:** the whole figure from about 48 px up; under that a head with a larger face and no ring, and at
+  16 px the eyes alone. A tab's icon stands still.
+- **In this repository:** `docs/assets/mascot.svg` (README), `docs/assets/logo.png`, `src/web/mascot/` (the page). The
+  README's hero is drawn here, around the same drawing, in place of the picture with the earlier golden figure.
+
+**Evidence:** mind-app `1fe3b68`; `src/web/mascot.ts`, `src/web/page.ts`, `docs/assets/hero.svg`,
+`test/web/mascot.test.ts`.
+
+## D-222 — The standard for an agent that is always on: eight rules, measured on every screen
+
+**Status:** ruled by the owner on 2026-12-25: OpenBot and Grok Bot are the standard for a good always-on agent, how it
+looks and is used included. The eight rules are the fleet's reading of it; the owner can overrule any of them.
+
+- **The rules** (written out in mind-app's `DESIGN.md`): who it is and whether it is up, at the top; what it is on right
+  now, in a line that opens it; what needs its owner comes to them; it says what ended while they were away; every answer
+  shows quietly how it came to be; when quiet, it says when it next wakes; stopping it is close by and says what it does;
+  what it spends is in sight.
+- **A pattern, not their work.** What was looked at is what the makers and reviewers of the two show in public. None of
+  their code, styles, icons, characters or words was read for this or is used.
+- **What Mind does differently on purpose** stands: the owner's machine and not a rented one (D-019), no daemon (D-054),
+  a yes for each act that leaves the machine (I-6), and an app never answers a browser action that is held (D-156).
+- **Where it falls short today**, so that nobody reads the rules as done: a phone is told by push only once the owner's
+  APNs and FCM keys exist; there is no live view of an agent's browser and no taking it over; schedules are written in
+  the agent's folder, not in an app; the desktop's bots stop when the app closes. This engine's own page has the strip of
+  S18.7; it was not measured against the eight rules, nor redrawn, here.
+
+**Evidence:** mind-app `a9db1ff` (`DESIGN.md`, "An agent that is always on"); mind-desktop-rs `106d769` and its
+`docs/screenshots/always-on/`.
+
+## D-223 — The desktop app's data folder is Mind's own data, and a red line at every level
+
+**Status:** taken 2026-12-26 while answering the owner's "allow all mind agents to ~/*" (mind-dev #47). The owner asked
+that mind agents reach anything under `~`; this is the part they may not reach, measured.
+
+- **What was measured.** Under `scope = machine`, a turn of the bot `product` of the desktop team
+  `software-development-tea` was granted 336 directories across this machine — among them
+  `…/software-development-tea/keys` (every bot's page key), `workspaces.json`, and the repositories of the four other
+  bots, with their soul, memory and consent. `x-mind-token` is all a page's approve button needs, so a bot that reads a
+  teammate's key can answer that teammate's proposals; reading a teammate's repository is identity bleed (I-3).
+- **What is decided.** `fixedPlaces` gains the desktop app's data folder: `MIND_DESKTOP_DATA_DIR` when set, else the
+  folders the app uses on this system (`~/.config/mind-desktop` and the Electron app's `~/.config/Mind`;
+  `Library/Application Support` on macOS, `%APPDATA%` on Windows). It is protected at every level and in every scope,
+  as `~/.secrets` is: never granted under `machine`, and a writing turn whose working directory is or holds it is
+  refused by D-163.
+- **What it costs.** A bot can no longer read a teammate's repository even where a person would call that useful —
+  reviewing another bot's soul, say. Code the team shares belongs in the workspace's work folder, which is granted
+  like any other directory.
+- **What it does not do.** It does not narrow the rest of `~`: the owner's ruling of 2026-10-27 (S22.8) stands.
+
+**Evidence:** `src/exec/workdir.ts` (`desktopDataRoots`, `fixedPlaces`), `test/exec/workdir.test.ts`; the measurement
+is in mind-dev #47.
+
+## D-224 — A press that decides counts only on a button that has stood still for 0.7 seconds
+
+**Status:** decided by the fleet on 2026-12-26, after the same fault was found in the desktop app and then here; the
+owner can overrule it.
+
+- **What was measured.** In a real Chrome, with an agent made for it and three suggestions waiting: two presses on "Yes,
+  allow once" 250, 400 or 600 ms apart allowed **two** suggestions, the second of them unread, because the answered card
+  goes and the next one takes its place under the pointer. Two presses on "No, thanks" declined two. A card that arrived
+  on top while the pointer was on its way was allowed at once. The published 0.11.5 does the same.
+- **What is decided.** A button that decides something for the owner (a yes, a no, "Do it now", filing again, a level of
+  the dial, pausing and resuming, stopping one task or a bot's tasks, the fleet's group answers, a claim, a fact) takes a
+  press only when it, and what it decides, have stood at the same place of the page for 700 ms. A press before that does
+  nothing at all, and pressing again works. The time is the desktop app's (mind-desktop-rs, `crates/app/src/still.rs`).
+- **The brake is never held.** "Stop everything" and `mind stop` work at any moment; so does a command typed in the chat.
+- **What it does not do.** It cannot tell a hurried person from a careful one: a card that has stood for a second and was
+  not read is still allowed by one press. An approval stays good for one turn (D-144), and the kill switch stays the way
+  back.
+
+**Evidence:** `src/web/still.ts`, `test/web/still.test.ts`; the table of presses in the workspace's
+`notes/verification/2026-12-26-ux-always-on/README.md`.
+
+## D-225 — The engine is presented as **Mind Framework**, and the names of its parts do not change
+
+**Status:** owner ruling, 2026-12-26 (the message that asked for the site to present Mind, Mind Bot, Mind Framework and MindHub).
+It extends D-182 and D-183, which named Mind, mind, mind bot and MindHub; those decisions stay as written.
+
+**Decision:**
+1. **The site presents four names.** **Mind** is the whole thing; **Mind Bot** is the agent that belongs to its owner;
+   **Mind Framework** is the open-source engine and the `mind` command an agent is built with; **MindHub** is the public
+   place. "Mind Platform" stops being a name the site uses for a product: what we host around MindHub (accounts,
+   passkeys, the push relay) is described as what we host, and MindHub has its own page.
+2. **Brand text only**, as in D-183. The command is still `mind`, the package is still `mind`, the repository is still
+   `bemindlabs/mind`, the binary and its directory are unchanged, and no flag, schema, digest, fixture or environment name
+   changes. A reader who installs Mind Framework types `mind`.
+3. **Nothing claims more than is built.** Mind Framework is the alpha engine: one signed binary for Linux, the eight parts
+   in one program, and the limits the README states. The site says "in the alpha" beside it, and says what is missing.
+
+**What it does not do:** it does not rename the repository, the binary or the package (a rename of the public mirror is the
+owner's separate decision), and it does not add a fifth product.
+
+**Evidence:** `site/content/{en,th}.ts` and `site/content/routes.ts` in `bemindlabs/mind-site` (the pages `/framework/` and
+`/hub/`, and a permanent redirect from `/platform/`); the site's `test/site/product.test.ts` holds the four names.
+
+## D-226 — The trusted signing identity accepts the old owner and the new one; updates come from `MindAIAgent/mind`
+
+**Status:** forced by the owner's move of the repositories on 2026-12-26 (all eight `mind*` repositories from `bemindlabs` to the
+`MindAIAgent` organization). Not a policy choice of the fleet; the owner can overrule any part.
+
+- **What broke, and what was changed.** `mind update` and `install.sh` trust a cosign identity that names the release workflow's
+  path: `https://github.com/<owner>/mind(-dev)/.github/workflows/release.yml@refs/tags/*`. After the move, a release signed by the
+  new workflow would name `MindAIAgent`, and the identity compiled into 0.11.5 would refuse it; an older release signed under
+  `bemindlabs` must keep verifying, because that is what the people who installed it will update *from*. So the identity is now
+  `^https://github.com/(bemindlabs|MindAIAgent)/mind(-dev)?/\.github/workflows/release.yml@refs/tags/v.*$`, in
+  `src/update/signature.ts` and in `install.sh`'s default `MIND_COSIGN_IDENTITY`, and `RELEASE_REPO` is `MindAIAgent/mind`.
+- **Why both and not just the new one.** A workflow cannot run at the old path any more: GitHub redirects it to the new owner,
+  so accepting the old name cannot admit a signature from anyone else. Refusing it would break verification of every release
+  published before 2026-12-26.
+- **What it does not change.** The issuer stays GitHub's OIDC provider; the signature, the checksum and the tag are checked as
+  before; `MIND_COSIGN_IDENTITY` can still be set by hand.
+
+**Evidence:** `test/update/signature.test.ts` (the identity the binary holds is the one `install.sh` evaluates to, character for
+character, and both owners' paths are accepted while `mind-evil`, another workflow and a branch are refused);
+`src/update/version.ts`; `install.sh`.
+
+## D-227 — 0.11.6-alpha ships without the identity-firewall judgement (the owner's waiver of D-062, this release only)
+
+**Status:** the owner's decision of 2026-12-26, asked when `release:check` could not run on this machine. It applies to
+0.11.6-alpha and to no later release until the owner says otherwise.
+
+- **What was missing.** D-062 makes the release gate `release:check`: typecheck, the suite, coverage, and then the identity
+  firewall judged against a real model, `MIND_RELEASE_MODEL=<local ollama model>`. This machine has no model that runs on it
+  since vLLM was retired on 2026-10-18: Ollama at :11435 serves `bge-m3` (embeddings) and nothing else, and a `-cloud`/`:cloud`
+  name is relayed to a hosted service and does not count. The first three steps ran green; the fourth could not.
+- **What was decided.** 0.11.6-alpha is published without it, so the install commands on the site can name a release that
+  carries the second-press fix, the "Pause tasks" fix, `mind workdir check`, `--scope`, the fence's D-192 work and D-225/D-226.
+  The three gates that can run here did: typecheck, 5,001 tests, coverage exit 0.
+- **What it does not do.** It does not weaken D-062 for later releases, and it does not claim the firewall was judged. The
+  release notes and this entry say plainly that it was not.
+
+**Evidence:** `CHANGELOG.md` (0.11.6), `package.json`, the release `v0.11.6-alpha` and its signed `SHA256SUMS`.

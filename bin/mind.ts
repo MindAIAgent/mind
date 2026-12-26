@@ -26,6 +26,8 @@ import { refusal } from "../src/spawn.ts";
 import { expandAs } from "./as.ts";
 import { cmdA2A } from "./commands/a2a.ts";
 import { cmdChat } from "./commands/chat.ts";
+import { cmdComment } from "./commands/comment.ts";
+import { cmdPost } from "./commands/post.ts";
 import { cmdPersona } from "./commands/persona.ts";
 import { cmdEval } from "./commands/eval.ts";
 import { cmdTune } from "./commands/tune.ts";
@@ -59,6 +61,7 @@ import { cmdUsage } from "./commands/usage.ts";
 import { autoCheck, cmdUpdate } from "./commands/update.ts";
 import { cmdWeb } from "./commands/web.ts";
 import { cmdWorn } from "./commands/worn.ts";
+import { cmdWorkdir } from "./commands/workdir.ts";
 import { asksForHelp, helpFor } from "./shared.ts";
 import { USAGE } from "./usage.ts";
 
@@ -158,6 +161,9 @@ async function main(rawArgv: readonly string[]): Promise<number> {
     case "worn":
       return cmdWorn(rest);
 
+    case "workdir":
+      return cmdWorkdir(rest);
+
     case "turn":
       return cmdTurn(rest);
 
@@ -193,6 +199,10 @@ async function main(rawArgv: readonly string[]): Promise<number> {
       return cmdKey(rest);
     case "usage":
       return cmdUsage(rest);
+    case "comment":
+      return cmdComment(rest);
+    case "post":
+      return cmdPost(rest);
 
     case "update":
       return cmdUpdate(rest);

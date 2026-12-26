@@ -6,6 +6,7 @@
 
 import { fenceSupport } from "../../src/exec/fence.ts";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { statfsSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,6 +14,7 @@ import { BROWSER_SCHEMA, type BrowserRecord } from "../../src/browser/store.ts";
 import { recordPath } from "../../src/browser/paths.ts";
 import { HELD_SCHEMA } from "../../src/task/approvals.ts";
 import { TASK_SCHEMA, type TaskRecord } from "../../src/task/store.ts";
+import { MIN_DISK_BYTES } from "../../src/task/supervisor.ts";
 import { subjectId } from "../../src/types.ts";
 import { BUN } from "../support/bare-path.ts";
 import { waitFor } from "../support/wait.ts";
@@ -151,6 +153,38 @@ describe("mind task", () => {
     model.never = false;
     expect(ran.code).toBe(3);
     expect(ran.stderr).toContain("budget — its budget of 3 turn(s) is spent");
+  }, 60_000);
+
+  test("a money limit is stored and shown, and steps with no price are counted as unknown (S18.5, AO-6)", async () => {
+    // Two steps, as the other tests here take, so the stub's shared step counter keeps its parity.
+    model.doneAfter = 2;
+    model.never = false;
+    const h = await home();
+    const ran = await run(h.env, ["task", "new", SOUL, "--subject", "example", "--goal", "a priced ask", "--backend", "ollama", "--budget-usd", "0.5", "--deadline-hours", "6", "--json"]);
+    expect(ran.code, ran.stderr).toBe(0);
+    const summary = JSON.parse(ran.stdout) as { id: string; status: string; steps: unknown[]; budget: { usdMicros?: number | null }; used: { usdMicros?: number; usdUnknown?: number }; deadlineHours?: number };
+    expect(summary.status).toBe("done");
+    // Stored as dollars-to-micros, and the deadline as given; a stub model has no price, so its steps are unknown.
+    expect(summary.budget.usdMicros).toBe(500_000);
+    expect(summary.deadlineHours).toBe(6);
+    expect(summary.used.usdMicros).toBe(0);
+    expect(summary.used.usdUnknown).toBe(summary.steps.length);
+    const record = await readRecord(h.tasks, summary.id);
+    expect(record.budget.usdMicros).toBe(500_000);
+    expect(record.deadlineHours).toBe(6);
+    expect(record.used.usdUnknown).toBe(record.steps.length);
+    // Shown as money, against the limit, with the floor said out loud.
+    const show = await run(h.env, ["task", "show", summary.id, SOUL, "--subject", "example"]);
+    expect(show.stdout).toContain("money: $0.000000 of $0.500000");
+    expect(show.stdout).toContain("step(s) had no price, so this is a floor");
+    expect(show.stdout).toContain("deadline: 6 hour(s)");
+    expect((await run(h.env, ["task", "list", SOUL, "--subject", "example"])).stdout).toContain("$0.000000/$0.500000");
+    // Nothing is rounded to zero, and nothing over the ceiling is taken.
+    const base = ["task", "new", SOUL, "--subject", "example", "--goal", "x"];
+    expect((await run(h.env, [...base, "--budget-usd", "0"])).stderr).toContain("more than $0");
+    expect((await run(h.env, [...base, "--budget-usd", "0.0000001"])).stderr).toContain("at most six decimals");
+    expect((await run(h.env, [...base, "--budget-usd", "1001"])).stderr).toContain("at most $1000.000000");
+    expect((await run(h.env, [...base, "--deadline-hours", "0"])).code).toBe(2);
   }, 60_000);
 
   test("--queue stores durable intake without starting a runner", async () => {
@@ -628,6 +662,132 @@ describe("mind task new --worktree --gate (S22.12 AC2)", () => {
   });
 });
 
+describe("mind task status (S18.7)", () => {
+  test("it counts what the tasks are doing, says the pause, and calls a stopped timer a silent supervisor", async () => {
+    const h = await home();
+    const { createTask } = await import("../../src/task/store.ts");
+    const { aTask } = await import("../task/fixture.ts");
+    const { writeSupervisor, SUPERVISOR_SCHEMA } = await import("../../src/task/supervisor-state.ts");
+    const now = new Date();
+    // Two tasks: one queued, one parked — and no runner for either, so neither is interrupted while queued/parked.
+    await createTask(h.tasks, aTask({ id: "t-0000d001", subject: SUBJECT, dir: SOUL, cwd: SOUL, backend: "ollama", status: "queued", createdAt: now.toISOString() }));
+    await createTask(h.tasks, aTask({ id: "t-0000d002", subject: SUBJECT, dir: SOUL, cwd: SOUL, backend: "ollama", status: "parked", reason: "its backend was not ready", createdAt: now.toISOString() }));
+    // A tick that ran four minutes ago is alive; one that ran forty minutes ago is not (AC2).
+    const writeTick = (at: Date) => writeSupervisor(h.tasks, { schema: SUPERVISOR_SCHEMA, tickedAt: at.toISOString(), started: [], skipped: [], running: 0, browserRunning: 0, queued: 0, refused: null });
+    await writeTick(new Date(now.getTime() - 4 * 60_000));
+    const alive = await run(h.env, ["task", "status", SOUL, "--subject", "example", "--json"]);
+    expect(alive.code, alive.stderr).toBe(0);
+    const fresh = JSON.parse(alive.stdout) as { counts: { running: number; queued: number; parked: number; interrupted: number; waitingBackend: number }; silent: boolean; silentMinutes: number; paused: unknown; guard: { ok: boolean }; used: { usdMicros: number } };
+    expect(fresh.counts).toEqual({ running: 0, queued: 1, parked: 1, interrupted: 0, waitingBackend: 0 });
+    expect(fresh.silent).toBe(false);
+    expect(fresh.silentMinutes).toBe(4);
+    expect(fresh.paused).toBeNull();
+    expect(fresh.used.usdMicros).toBe(0);
+    const text = await run(h.env, ["task", "status", SOUL, "--subject", "example"]);
+    expect(text.stdout).toContain("queued 1 · parked 1");
+    expect(text.stdout).toContain("no daily cap (AO-5)");
+    expect(text.stdout).toContain("not paused");
+    expect(text.stdout).toContain("last tick");
+
+    await writeTick(new Date(now.getTime() - 40 * 60_000));
+    const silent = await run(h.env, ["task", "status", SOUL, "--subject", "example"]);
+    expect(silent.stdout).toContain("supervisor silent 40 min");
+    expect(silent.stdout).toContain("is its timer running?");
+
+    // Paused, and what the strip says: who asked, and what lifts it.
+    await run(h.env, ["task", "pause", SOUL, "--subject", "example"]);
+    const paused = await run(h.env, ["task", "status", SOUL, "--subject", "example"]);
+    expect(paused.stdout).toContain("paused at");
+    expect(paused.stdout).toContain("mind task resume-all");
+    const json = JSON.parse((await run(h.env, ["task", "status", SOUL, "--subject", "example", "--json"])).stdout) as { paused: { by: string | null } | null; guard: { ok: boolean; problem: string | null } };
+    expect(json.paused?.by).toBe("the owner, at a terminal");
+    // The guard looks at the disk the tasks are on, so what it says depends on the machine: a CI runner has less than the
+    // floor free. It says so exactly when that is so.
+    const disk = statfsSync(h.tasks);
+    const problem = Number(disk.bavail) * Number(disk.bsize) < MIN_DISK_BYTES ? "less than 20 GiB of disk is free" : null;
+    expect(json.guard).toEqual({ ok: problem === null, problem });
+    // The status starts nothing and changes nothing.
+    expect((await readRecord(h.tasks, "t-0000d002")).status).toBe("parked");
+  }, 60_000);
+});
+
+describe("mind task pause / resume-all (S18.6, AO-5)", () => {
+  test("while paused nothing new starts — not `task new`, not `task run`, not a tick — and `--queue` still stores", async () => {
+    const h = await home();
+    const pause = await run(h.env, ["task", "pause", SOUL, "--subject", "example"]);
+    expect(pause.code, pause.stderr).toBe(0);
+    expect(pause.stdout).toContain("paused");
+    // Asking twice is one pause, and says so.
+    expect((await run(h.env, ["task", "pause", SOUL, "--subject", "example"])).stdout).toContain("paused already");
+
+    const refused = await run(h.env, ["task", "new", SOUL, "--subject", "example", "--goal", "while paused", "--backend", "ollama"]);
+    expect(refused.code).toBe(4);
+    expect(refused.stderr).toContain("the supervisor is paused");
+    expect(refused.stderr).toContain("mind task resume-all");
+    // Nothing was stored by the refusal: the pause file is the only thing in the directory, no task with it.
+    expect((await readdir(h.tasks).catch(() => [] as string[])).filter((name) => name.startsWith("t-"))).toEqual([]);
+
+    // Durable intake starts nothing, so it is still allowed — that is what a queue is for.
+    const queued = await run(h.env, ["task", "new", SOUL, "--subject", "example", "--goal", "wait for later", "--backend", "ollama", "--queue", "--json"]);
+    expect(queued.code, queued.stderr).toBe(0);
+    const paused = JSON.parse(queued.stdout) as { id: string };
+    // The queue keeps it; neither the tick nor a resume starts it.
+    const tick = await run(h.env, ["task", "tick", SOUL, "--subject", "example", "--accept-queued"]);
+    expect(tick.code).toBe(4);
+    expect(tick.stderr).toContain("the supervisor is paused");
+    expect((await readRecord(h.tasks, paused.id)).status).toBe("queued");
+
+    // Released: the pause is gone, and the queued task can start.
+    const released = await run(h.env, ["task", "resume-all", SOUL, "--subject", "example"]).catch(() => undefined);
+    expect(released?.code ?? 0).toBe(0);
+    expect(released?.stdout ?? "").toContain("the pause is released");
+    const accepted = await run(h.env, ["task", "tick", SOUL, "--subject", "example", "--accept-queued", "--json"]);
+    expect(accepted.code, accepted.stderr).toBe(0);
+  }, 60_000);
+
+  test("the page's own words for it work: `--via web` pauses and releases, and the pause says it was asked on the page", async () => {
+    const h = await home();
+    // Exactly what `mind web` runs for its two buttons (test/web/web.test.ts holds the page to these arguments).
+    const paused = await run(h.env, ["task", "pause", SOUL, "--subject", "example", "--json", "--via", "web"]);
+    expect(paused.code, paused.stderr).toBe(0);
+    const status = async () => JSON.parse((await run(h.env, ["task", "status", SOUL, "--subject", "example", "--json"])).stdout) as { paused: { by: string | null } | null };
+    expect((await status()).paused?.by).toBe("the owner, on the web page");
+    const released = await run(h.env, ["task", "resume-all", SOUL, "--subject", "example", "--json", "--via", "web"]);
+    expect(released.code, released.stderr).toBe(0);
+    expect((await status()).paused).toBeNull();
+  }, 60_000);
+
+  test("a task the pause set aside is carried on to the end by `resume-all`, and nothing else is touched", async () => {
+    model.doneAfter = 2;
+    model.never = false;
+    const h = await home();
+    const { createTask } = await import("../../src/task/store.ts");
+    const { aTask } = await import("../task/fixture.ts");
+    const { PAUSE_PARK_REASON } = await import("../../src/task/pause.ts");
+    // Two parked tasks: one the pause set aside, one set aside for its backend — only the first is this command's.
+    await createTask(h.tasks, aTask({ id: "t-0000c001", subject: SUBJECT, dir: SOUL, cwd: SOUL, backend: "ollama", generation: 1, status: "parked", plan: ["look"], reason: PAUSE_PARK_REASON, createdAt: new Date().toISOString() }));
+    await createTask(h.tasks, aTask({ id: "t-0000c002", subject: SUBJECT, dir: SOUL, cwd: SOUL, backend: "ollama", generation: 1, status: "parked", reason: "its backend was not ready for 30 min", createdAt: new Date().toISOString() }));
+    await run(h.env, ["task", "pause", SOUL, "--subject", "example"]);
+
+    const out = await run(h.env, ["task", "resume-all", SOUL, "--subject", "example", "--json"]);
+    expect(out.code, out.stderr).toBe(0);
+    const done = JSON.parse(out.stdout) as { wasPaused: boolean; resumed: number; tasks: { id: string; action: string; why: string }[] };
+    expect(done.wasPaused).toBe(true);
+    expect(done.resumed).toBe(1);
+    expect(done.tasks).toEqual([{ id: "t-0000c001", action: "resumed", why: "it was parked by the pause" }]);
+    const finished = await until(async () => {
+      const record = await readRecord(h.tasks, "t-0000c001");
+      return record.status === "done" ? record : undefined;
+    });
+    expect(finished.result).toBe("the answer is 42");
+    // The other parked task is exactly as it was: a person's decision, not this command's.
+    expect((await readRecord(h.tasks, "t-0000c002")).status).toBe("parked");
+    // And `resume-all` on a machine that was never paused says so, changing nothing.
+    const again = await run(h.env, ["task", "resume-all", SOUL, "--subject", "example"]);
+    expect(again.stdout).toContain("it was not paused");
+  }, 60_000);
+});
+
 describe("mind task tick (S22.10)", () => {
   async function store(tasks: string, id: string, overrides: Partial<TaskRecord>): Promise<void> {
     const { createTask } = await import("../../src/task/store.ts");
@@ -654,7 +814,7 @@ describe("mind task tick (S22.10)", () => {
     model.doneAfter = 2;
     model.never = false;
     const h = await home();
-    await store(h.tasks, "t-00000b01", { status: "parked", resumeAfter: past(), plan: ["look", "answer"], reason: "its backends were resting" });
+    await store(h.tasks, "t-00000b01", { status: "parked", resumeAfter: past(), plan: ["look", "answer"], reason: "its backends were resting", createdAt: new Date().toISOString() });
     const ticked = await run(h.env, ["task", "tick", SOUL, "--subject", "example"]);
     expect(ticked.code, ticked.stderr).toBe(0);
     expect(ticked.stdout).toContain("t-00000b01  resumed");

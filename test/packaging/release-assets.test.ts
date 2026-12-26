@@ -8,6 +8,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { DEFAULT_COSIGN_IDENTITY } from "../../src/update/signature.ts";
 
 const ROOT = resolve(import.meta.dir, "..", "..");
 const SCRIPT = join(ROOT, "scripts", "release-assets.sh");
@@ -252,5 +253,11 @@ describe("the README install table is true", () => {
     expect(readme).toContain("install.sh");
     expect(readme).toContain("cosign verify-blob");
     expect(readme).toContain("chmod go-w");
+  });
+
+  test("the signature a reader checks by hand is the one the binary trusts", async () => {
+    const readme = await readFile(join(ROOT, "README.md"), "utf8");
+    const byHand = [...readme.matchAll(/--certificate-identity-regexp '([^']+)'/g)].map((match) => match[1]);
+    expect(byHand).toEqual([DEFAULT_COSIGN_IDENTITY]);
   });
 });

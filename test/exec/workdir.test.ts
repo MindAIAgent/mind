@@ -7,7 +7,8 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { isInside, protectedPlaces, realish, unitWorkdirHints, workdirRefusal } from "../../src/exec/workdir.ts";
+import { desktopDataRoots, isInside, protectedPlaces, realish, unitWorkdirHints, workdirRefusal } from "../../src/exec/workdir.ts";
+import { machineVerdict } from "../../src/exec/machine-scope.ts";
 
 // realpath of the temp dir, so a tmp that is itself a link does not confuse the expectations.
 const base = realpathSync(mkdtempSync(join(tmpdir(), "mind-workdir-")));
@@ -189,5 +190,50 @@ describe("scope machine (S22.8): the working directory may hold a protected plac
     expect(workdirRefusal(join(home, ".ssh"), places, false)).toContain("lies inside");
     expect(workdirRefusal(join(scratch, "to-ssh"), places, false)).toContain("lies inside");
     expect(workdirRefusal(join(agent, "sub"), places, false)).toContain("lies inside");
+  });
+});
+
+describe("the desktop app's data folder is a red line (mind-dev #47)", () => {
+  // The team the app makes: keys for every bot's page, and each bot's own repository beside them.
+  const desktop = join(home, ".config", "mind-desktop");
+  const team = join(desktop, "workspaces", "software-development-tea");
+  const keys = join(team, "keys");
+  const teammate = join(team, "agents", "product");
+  const plain = join(base, "plain");
+  for (const dir of [keys, teammate, plain]) mkdirSync(dir, { recursive: true });
+
+  test("MIND_DESKTOP_DATA_DIR names it, else the folders the app uses on this system", () => {
+    expect(desktopDataRoots(home, { MIND_DESKTOP_DATA_DIR: "/data/mind-desktop" })).toEqual(["/data/mind-desktop"]);
+    const defaults = desktopDataRoots(home, {});
+    expect(defaults).toContain(join(home, ".config", "mind-desktop"));
+    expect(defaults).toContain(join(home, ".config", "Mind"));
+  });
+
+  test("a writing turn is refused inside it, and in a directory that holds it", () => {
+    expect(refusal(teammate)).toContain("the desktop app's data folder");
+    expect(refusal(keys)).toContain("the desktop app's data folder");
+    // A home whose only protected place is the app's folder: the folder is refused, and so is anything holding it.
+    const wrap = join(base, "wrap");
+    const inside = join(wrap, ".config", "mind-desktop", "workspaces");
+    const beside = join(wrap, "work");
+    for (const dir of [inside, beside]) mkdirSync(dir, { recursive: true });
+    const wrapped = protectedPlaces(agent, wrap, {});
+    expect(workdirRefusal(inside, wrapped)).toContain("the desktop app's data folder");
+    // Alone among the places, so that the sentence under test is the one about this folder and not another.
+    const onlyDesktop = wrapped.filter((place) => place.label === "the desktop app's data folder");
+    expect(workdirRefusal(wrap, onlyDesktop)).toContain("contains the desktop app's data folder");
+    expect(workdirRefusal(beside, wrapped)).toBeUndefined();
+    expect(refusal(plain)).toBeUndefined();
+  });
+
+  test("a machine turn is granted what it should be, and never the keys or a teammate's repo", () => {
+    const verdict = machineVerdict(places.map((place) => place.path), [], base);
+    expect(verdict.ok).toBe(true);
+    if (!verdict.ok) return;
+    const granted = (path: string) => verdict.plan.grants.some((grant) => isInside(path, grant));
+    expect(granted(keys)).toBe(false);
+    expect(granted(join(team, "workspaces.json"))).toBe(false);
+    expect(granted(teammate)).toBe(false);
+    expect(granted(plain)).toBe(true);
   });
 });

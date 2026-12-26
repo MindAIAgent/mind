@@ -9,7 +9,7 @@
  */
 
 /** The engine's version. Kept equal to `package.json`, checked by a test. */
-export const VERSION = "0.11.5";
+export const VERSION = "0.11.6";
 
 /** What a derived artefact records as the thing that produced it. */
 export const GENERATOR = `mind@${VERSION}`;

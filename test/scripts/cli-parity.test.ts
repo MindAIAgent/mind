@@ -46,6 +46,7 @@ import {
   FIXTURES,
   NORMALISERS,
   SCENARIOS,
+  steadyLine,
   addedCase,
   chosen,
   classify,
@@ -687,6 +688,19 @@ describe("the structural proof counts lines as a multiset", () => {
     // prose about output, so gating it is the point.
     expect(isComment("**drift** — the soul on disk and the soul in the file")).toBe(false);
     expect(isComment("const x = 1;")).toBe(false);
+  });
+});
+
+describe("a recorded line is steady for what a second run cannot repeat", () => {
+  test("the same line with another duration is the same line, and a changed word is not", () => {
+    const a = "  | answered by claude · identity arrived as system · 0.5s";
+    const b = "  | answered by claude · identity arrived as system · 0.1s";
+    expect(steadyLine(a)).toBe(steadyLine(b));
+    expect(steadyLine(a)).toContain("identity arrived as system");
+    expect(steadyLine(a)).toContain("<seconds>");
+    expect(steadyLine(a)).not.toBe(steadyLine("  | answered by codex · identity arrived as system · 0.1s"));
+    // A number with no unit, and a word that merely starts with `s`, are left alone.
+    expect(steadyLine("mind: 5 steps")).toBe("mind: 5 steps");
   });
 });
 
