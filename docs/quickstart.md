@@ -18,7 +18,7 @@ autonomy stays at the default, **1: it proposes and does not do**.
 > running; `llama3.2:3b`, which this page names, was **not** run). Every step below that was run is as printed, except where
 > a note says otherwise; your answer text will be your model's own words and take seconds (`<n>s`). The steps that were
 > **not** run: downloading cosign, installing Ollama and `ollama pull`. **No human has yet followed this page on a clean
-> machine.** If you are the first, please [open an issue](https://github.com/bemindlabs/mind/issues/new/choose) with what
+> machine.** If you are the first, please [open an issue](https://github.com/MindAIAgent/mind/issues/new/choose) with what
 > you saw; the places most likely to be wrong are now steps 1 and 3.
 >
 > **A newer release than that run.** The review found seven engine bugs (B1 to B7); they are fixed in `v0.11.1-alpha`
@@ -41,7 +41,7 @@ autonomy stays at the default, **1: it proposes and does not do**.
 Follow [README → Install](../README.md#install): get cosign, then run `install.sh`. In short:
 
 ```bash
-curl -fsSLO https://github.com/bemindlabs/mind/releases/download/v0.11.3-alpha/install.sh
+curl -fsSLO https://github.com/MindAIAgent/mind/releases/download/v0.11.3-alpha/install.sh
 sh install.sh
 mind --version
 ```
@@ -422,7 +422,7 @@ route is broken, or when a LiteLLM master key lies where a program of yours can 
 | `Mind wrote vectors for this subject to … and cannot reach it now` (from `mind erase`) | a vector store was reached once and a marker says Mind wrote there, and it does not answer now | Start the store and run it again, or, if it is gone for good, pass `--vectors-not-reached <the collection name the message prints>`; the certificate then says `not reached` and is not `erased-and-verified`. |
 
 Still stuck? Say what you ran, what you saw, and `mind --version`, in an
-[issue](https://github.com/bemindlabs/mind/issues/new/choose). Never put a real token or real personal data in one;
+[issue](https://github.com/MindAIAgent/mind/issues/new/choose). Never put a real token or real personal data in one;
 a made-up one shows the same thing. A security problem goes through [SECURITY.md](../SECURITY.md), not an issue.
 
 ## Where to go next

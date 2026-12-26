@@ -1,7 +1,7 @@
 #!/bin/sh
 # Install the mind binary from a release. Needs no root, changes nothing outside the install directory.
 #
-#   curl --proto '=https' -fsSL https://github.com/bemindlabs/mind/releases/download/<tag>/install.sh | sh
+#   curl --proto '=https' -fsSL https://github.com/MindAIAgent/mind/releases/download/<tag>/install.sh | sh
 #   sh install.sh --dry-run        say what would happen, change nothing
 #   sh install.sh --uninstall      remove the binary (never your data: that is `mind erase`)
 #
@@ -107,12 +107,12 @@ main() {
     esac
   done
 
-  REPO="${MIND_REPO:-bemindlabs/mind}"
+  REPO="${MIND_REPO:-MindAIAgent/mind}"
   BASE="${MIND_BASE_URL:-https://github.com/$REPO/releases/download}"
   API="${MIND_API_URL:-https://api.github.com/repos/$REPO/releases}"
   [ -n "${MIND_INSTALL_DIR:-}" ] || [ -n "${HOME:-}" ] || die "HOME is not set; set MIND_INSTALL_DIR"
   DIR="${MIND_INSTALL_DIR:-${HOME:-}/.local/bin}"
-  IDENTITY="${MIND_COSIGN_IDENTITY:-^https://github.com/bemindlabs/mind(-dev)?/\\.github/workflows/release\\.yml@refs/tags/v.*\$}"
+  IDENTITY="${MIND_COSIGN_IDENTITY:-^https://github.com/MindAIAgent/mind(-dev)?/\\.github/workflows/release\\.yml@refs/tags/v.*\$}"
   ISSUER="https://token.actions.githubusercontent.com"
 
   if [ "$(id -u)" = 0 ] && [ "${MIND_ALLOW_ROOT:-0}" != 1 ]; then

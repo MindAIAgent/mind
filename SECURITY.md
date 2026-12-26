@@ -6,8 +6,8 @@ tokens it talks to other agents and chat apps with, and a kill switch. A hole in
 ## Reporting a vulnerability
 
 **Please do not open a public issue with the details.** Report it privately through GitHub:
-[**Security → Report a vulnerability**](https://github.com/bemindlabs/mind/security/advisories/new)
-on `bemindlabs/mind`. Only the maintainers see it.
+[**Security → Report a vulnerability**](https://github.com/MindAIAgent/mind/security/advisories/new)
+on `MindAIAgent/mind`. Only the maintainers see it.
 
 If that page does not let you file a report (private reporting has to be switched on by the owner of the
 repository), open an issue that says only that you have a security report, with no details, and a maintainer

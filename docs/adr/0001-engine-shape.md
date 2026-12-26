@@ -105,7 +105,7 @@ and test fixtures are synthetic. Licence: **Apache-2.0** (recorded in
 public, which is the owner's decision to make, not this project's.
 
 *Amended 2026-09-24:* `LICENSE` and `NOTICE` are in the repository, and the owner published it as a
-snapshot of each release at `bemindlabs/mind` (D-058), keeping the development history private.
+snapshot of each release at `MindAIAgent/mind` (D-058), keeping the development history private.
 
 ## Consequences
 

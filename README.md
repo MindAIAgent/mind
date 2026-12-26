@@ -47,7 +47,7 @@
 
 **On Linux (x86_64 or arm64), with no root.** You need `curl`, `sh` and `sha256sum` (all standard) and, from
 v0.11.0 on, **[cosign](https://github.com/sigstore/cosign)**. Mind itself is one self-contained binary: no
-runtime to install ([releases](https://github.com/bemindlabs/mind/releases)).
+runtime to install ([releases](https://github.com/MindAIAgent/mind/releases)).
 
 > **v0.11.0 was the first signed release (the tag `v0.11.0-alpha`); the latest is v0.11.3, published as the tag `v0.11.3-alpha`.** `install.sh` holds `v0.11.0` as the first signed tag, so from there on it
 > requires the cosign signature on `SHA256SUMS` and refuses to install without a good one.
@@ -80,7 +80,7 @@ install directory as it was), and then verifies the signature on `SHA256SUMS`. T
 read it, ask for a dry run, then run it.
 
 ```bash
-curl -fsSLO https://github.com/bemindlabs/mind/releases/download/v0.11.3-alpha/install.sh
+curl -fsSLO https://github.com/MindAIAgent/mind/releases/download/v0.11.3-alpha/install.sh
 sh install.sh --dry-run        # says what it would do and downloads nothing
 sh install.sh
 mind --version                 # ~/.local/bin must be on your PATH
@@ -92,7 +92,7 @@ directory changed to a scratch one; the tag shown is the current one):
 
 ```
 mind v0.11.3-alpha for linux/x64
-  from  https://github.com/bemindlabs/mind/releases/download/v0.11.3-alpha
+  from  https://github.com/MindAIAgent/mind/releases/download/v0.11.3-alpha
   to    ~/.local/bin/mind  (no root needed)
   the signature on SHA256SUMS is required
 Dry run: nothing was downloaded or changed.
@@ -101,7 +101,7 @@ Dry run: nothing was downloaded or changed.
 followed by a note about a group-writable parent directory (see below). A real run goes on to print
 `checksum ok (mind-linux-x64)`, `signature ok (cosign, the release workflow)` and `installed ~/.local/bin/mind`, took about
 8 seconds there, and `mind --version` then prints `0.11.3` (the binary does not carry the `-alpha` suffix). The one-line form,
-`curl -fsSL https://github.com/bemindlabs/mind/releases/download/v0.11.3-alpha/install.sh | sh`, does the same without the
+`curl -fsSL https://github.com/MindAIAgent/mind/releases/download/v0.11.3-alpha/install.sh | sh`, does the same without the
 reading step. The whole script is one function called on its last line, so a download that is cut short runs nothing.
 
 Settings: `MIND_VERSION=v0.11.3-alpha` pins a tag (with none it asks GitHub for the newest release, prereleases included,
@@ -138,9 +138,9 @@ new directories so), run `chmod go-w` on that directory.
 
 ```bash
 V=v0.11.3-alpha
-B=https://github.com/bemindlabs/mind/releases/download/$V
+B=https://github.com/MindAIAgent/mind/releases/download/$V
 curl -LO $B/mind-linux-x64 -LO $B/SHA256SUMS -LO $B/SHA256SUMS.sig -LO $B/SHA256SUMS.pem   # arm64: mind-linux-arm64
-cosign verify-blob --certificate-identity-regexp '^https://github.com/bemindlabs/mind(-dev)?/\.github/workflows/release\.yml@refs/tags/v.*$' \
+cosign verify-blob --certificate-identity-regexp '^https://github.com/MindAIAgent/mind(-dev)?/\.github/workflows/release\.yml@refs/tags/v.*$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --signature SHA256SUMS.sig --certificate SHA256SUMS.pem SHA256SUMS       # must print: Verified OK
 sha256sum -c SHA256SUMS --ignore-missing                                   # must say: mind-linux-x64: OK
@@ -169,7 +169,7 @@ v0.11.0 starts fresh: it does not read data written by 0.10.x, and there is no u
 **From source** needs [Bun](https://bun.sh) ≥ 1.4:
 
 ```bash
-git clone https://github.com/bemindlabs/mind && cd mind
+git clone https://github.com/MindAIAgent/mind && cd mind
 bun install && bun run build                       # → dist/mind
 install -m 755 dist/mind ~/.local/bin/mind
 ```

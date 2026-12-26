@@ -5,13 +5,13 @@ Thank you for looking. Mind is **not open for code contributions yet** — see
 
 ## How this repository works
 
-`bemindlabs/mind` is a **snapshot of each release**, exported from a private development repository (see
+`MindAIAgent/mind` is a **snapshot of each release**, exported from a private development repository (see
 `.snapshot`). Development history, and the agents' own repositories, are not published. So a pull request here
 cannot be merged as it is: a change is made in the development repository and arrives here with the next release.
 
 ## What helps most
 
-- **A bug report** — [open an issue](https://github.com/bemindlabs/mind/issues/new/choose) with the version
+- **A bug report** — [open an issue](https://github.com/MindAIAgent/mind/issues/new/choose) with the version
   (`mind --version`), your platform, and the output of `mind doctor`. Take personal data out first.
 - **An idea or a missing piece** — open a feature request that says what you were trying to do. The backlog lives
   in `.scrum/`, and every design choice is a numbered decision in `.scrum/decisions.md`; pointing at one helps.
